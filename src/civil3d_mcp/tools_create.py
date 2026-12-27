@@ -1,6 +1,3 @@
-"""
-tools_create.py  -  Creacion de entidades y manipulacion de objetos
-"""
 from __future__ import annotations
 import logging
 import time
@@ -18,27 +15,14 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="forzar_escape_civil3d",
         description=(
-            "Pulsa Escape REAL a nivel de Windows sobre la ventana de Civil3D/"
-            "AutoCAD -- para liberar un comando colgado enviado via SendCommand "
-            "(p.ej. EXPLODE atascado en 'Designe objeto:'). LECCION: un ESC "
-            "dentro de la propia cadena SendCommand NO funciona (SendCommand "
-            "rechaza la llamada entera con 'Entrada no valida'); esta tool usa "
-            "Application.HWND + SetForegroundWindow + keybd_event (win32api), "
-            "no COM. SIEMPRE verifica que el foco realmente cambio antes de "
-            "mandar la tecla -- si Windows bloquea el cambio de foco (puede "
-            "pasar, ver LECCION del 'foreground lock' mas abajo), NO envia "
-            "nada y lo reporta, en vez de arriesgarse a pulsar Escape en la "
-            "ventana equivocada. LECCION (28/09/2026): un SetForegroundWindow "
-            "\"a pelo\" desde un proceso en segundo plano (este servidor MCP) "
-            "puede fallar con 'No error message is available' por el "
-            "'foreground lock' de Windows -- confirmado en vivo, dejo un "
-            "EXPLODE colgado sin liberar. Arreglado con AttachThreadInput "
-            "(tecnica estandar Win32) antes de pedir el foco. Usar solo cuando se sospeche un "
-            "comando colgado esperando seleccion/input -- no es un Escape de "
-            "uso general para cancelar dialogos arbitrarios sin verificar antes "
-            "con leer_historial_comandos/info_dibujo que hay algo realmente "
-            "atascado. Reutilizable desde cualquier flujo que dependa de "
-            "SendCommand, no exclusiva de explotar_objeto/explotar_por_handle."
+            "Pulsa Escape real a nivel de Windows sobre la ventana de Civil 3D para "
+            "liberar un comando colgado tras un SendCommand (p.ej. EXPLODE en 'Designe "
+            "objeto:'). Verifica el foco antes de pulsar; si no lo consigue, no envia nada "
+            "y lo reporta. Usar solo tras comprobar con "
+            "leer_historial_comandos/info_dibujo que hay algo atascado. LECCION: un ESC "
+            "dentro de la cadena SendCommand no funciona (se rechaza con 'Entrada no "
+            "valida'); solo esta pulsacion real libera la consola. Ruta: "
+            "Wiki/paginas/civil3d-com-conexion.md."
         ),
     )
     async def forzar_escape_civil3d_tool() -> dict[str, Any]:
@@ -69,50 +53,12 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="explotar_objeto",
         description=(
-            "Explota un objeto (por handle) en sus entidades componentes, via el "
-            "comando EXPLODE. LECCION: usa SendCommand/LISP, NUNCA el metodo COM "
-            ".Explode() del objeto -- confirmado en vivo que ACAD_PROXY_ENTITY no "
-            "expone .Explode() por automatizacion (falla con 'unknown.Explode'), "
-            "solo el comando de linea (via graficos de proxy internos) logra "
-            "descomponerlo. LECCION: SendCommand es asincrono (cola de teclado de "
-            "AutoCAD); esta tool sondea cada 0.5s hasta timeout_seg comprobando si "
-            "el handle original desaparecio (senal de explode completado) antes de "
-            "responder -- un 'success: true' aqui SI confirma que el objeto ya no "
-            "existe, a diferencia de otras tools SendCommand del catalogo. Si el "
-            "handle sigue existiendo al agotar timeout_seg, se reporta success: "
-            "false (objeto no explotable, o comando aun en cola: subir timeout_seg). "
-            "No enumera las entidades nuevas resultantes: usa listar_objetos/"
-            "escanear_capa_a_db sobre la capa despues de esta tool para verlas. "
-            "Envuelve el explode en UNDO BEGIN/END (un solo Ctrl+Z lo deshace). "
-            "LECCION (wiki civil3d-com-api.md #5): el selection set para el comando "
-            "se construye SIEMPRE en dos pasos -- '(setq ss (ssadd)) (ssadd "
-            "(handent h) ss)' -- nunca con la forma corta de un solo argumento "
-            "'(ssadd (handent h))'; esta ultima dejo el EXPLODE colgado esperando "
-            "'Designe objeto:' indefinidamente en pruebas reales (28/09/2026), "
-            "incluso con SendCommand devolviendo control normalmente. "
-            "LECCION (28/09/2026): el patron de dos pasos por si solo NO elimina "
-            "el atasco -- es intermitente, mismo LISP a veces se cuelga y a veces "
-            "no con el mismo tipo de objeto (AcDbZombieEntity/proxy). El objeto SI "
-            "se explota igual aunque la linea de comandos quede colgada (verificado "
-            "con el usuario mirando la pantalla), pero hace falta una pulsacion de "
-            "teclado real (el usuario, o computer-use) para liberar la consola despues -- "
-            "NO hay forma de autoliberarla desde el propio comando. PROBADO Y "
-            "DESCARTADO (28/09/2026): anadir un caracter ESC real (chr(27)) al "
-            "final de la cadena SendCommand, incluso pegado tras un comando ya "
-            "completo (no como unico contenido) -- SendCommand rechaza la llamada "
-            "entera con 'Entrada no valida' (COM exception sincrona) y el EXPLODE "
-            "no llega a ejecutarse en absoluto. No usar ESC en ninguna forma "
-            "dentro de una cadena SendCommand. LECCION (28/09/2026, integrado): "
-            "tras el SendCommand, la tool espera 0.4s y llama SIEMPRE a "
-            "forzar_escape_civil3d() (pulsacion real a nivel de Windows, ver esa "
-            "tool) para liberar el atasco -- el usuario confirmo que el comando se "
-            "queda colgado de forma sistematica, no solo a veces. El resultado "
-            "de esa llamada viaja en el campo 'escape_aplicado' de la respuesta; "
-            "revisarlo si 'success' sale false para saber si el fallo fue no "
-            "conseguir el foco de la ventana (no se llego a pulsar nada) u otra "
-            "causa. Pulsar Escape sobre una consola ya libre es inofensivo (no "
-            "cancela nada), asi que no hace falta detectar el atasco antes de "
-            "llamarlo."
+            "Explota un objeto (por handle) via EXPLODE. Espera hasta timeout_seg a que el "
+            "handle desaparezca: aqui success: true SI confirma la explosion; si sigue "
+            "existiendo, success: false (no explotable o comando en cola: subir "
+            "timeout_seg). No lista las entidades resultantes (usar "
+            "listar_objetos/escanear_capa_a_db). Un solo Ctrl+Z lo deshace. Libera la "
+            "consola con forzar_escape_civil3d; su resultado va en 'escape_aplicado'."
         ),
     )
     async def explotar_objeto(handle: str, timeout_seg: float = 8.0) -> dict[str, Any]:
@@ -170,45 +116,12 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="explotar_por_handle",
         description=(
-            "Explota una lista de objetos (por handle), uno detras de otro -- "
-            "NO en un unico EXPLODE de lote. LECCION (28/09/2026, documentacion "
-            "oficial Autodesk, comando EXPLODE): \"If you're using a script or "
-            "an ObjectARX function, you can explode only one object at a time\" "
-            "-- es una limitacion oficial y dura de AutoCAD, no un bug propio: "
-            "un unico selection set con varios handles pasado a '_.explode' via "
-            "SendCommand solo procesa UNO (confirmado en pruebas reales "
-            "28/09/2026, mismo resultado con 0.4s y con 1.9s de espera previa -- "
-            "no era un problema de timing). Por eso esta tool hace, por dentro, "
-            "un EXPLODE independiente por cada handle (mismo patron que "
-            "explotar_objeto: SendCommand + forzar_escape_civil3d + sondeo de "
-            "existencia), en un bucle -- la llamada sigue siendo unica desde "
-            "fuera, pero tarda aprox. N * (0.4s + sondeo) para N handles; sube "
-            "timeout_seg (es POR HANDLE, no para el lote entero) si algun "
-            "objeto tarda mas. Los que fallen se reportan en no_explotados sin "
-            "abortar el resto. No enumera las entidades nuevas resultantes: usa "
-            "escanear_capa_a_db/listar_objetos sobre la capa despues de esta "
-            "tool. Cada EXPLODE individual va envuelto en su propio UNDO "
-            "BEGIN/END (un Ctrl+Z deshace solo el ultimo objeto, no el lote "
-            "completo -- a diferencia del diseño anterior de esta tool). "
-            "PENDIENTE: no hay cifra calibrada para lotes grandes (decenas/"
-            "cientos de handles) -- validar con pruebas reales antes de fiarse "
-            "en produccion; el tiempo total y el riesgo de tocar limites de "
-            "timeout del propio framework MCP crecen con el tamano del lote. "
-            "LECCION (28/09/2026): un solo forzar_escape_civil3d() tras el "
-            "SendCommand no siempre basta -- en pruebas reales con un lote "
-            "grande, el segundo handle del bucle fallo porque la consola "
-            "seguia colgada del primero. Ahora se llama a "
-            "forzar_escape_civil3d() DOS veces por iteracion (tras el "
-            "SendCommand y otra vez al cerrar, antes de pasar al siguiente "
-            "handle), y el propio SendCommand va en try/except: si falla "
-            "(consola aun ocupada), se marca ese handle como no explotado y se "
-            "sigue con el resto en vez de abortar el lote entero. Con esto, "
-            "para lotes grandes (>~50 handles) sigue sin ser un metodo rapido: "
-            "El usuario senalo en pruebas reales que el coste por objeto hace que "
-            "no compense frente a seleccionar todo y explotar una vez de forma "
-            "interactiva en Civil3D para conversiones masivas -- esta tool "
-            "esta pensada para lotes pequenos/moderados, no como sustituto de "
-            "un EXPLODE manual masivo."
+            "Explota una lista de objetos (por handle) uno a uno, con un EXPLODE por "
+            "handle. Tarda aprox. N x (0.4 s + sondeo); timeout_seg es por handle. Los que "
+            "fallen van a no_explotados sin abortar el resto. No lista las entidades "
+            "resultantes. Cada objeto se deshace con su propio Ctrl+Z. LECCION: con mas de "
+            "~50 handles es mas rapido explotar de forma interactiva en Civil 3D. Ruta: "
+            "Wiki/paginas/civil3d-com-comandos.md."
         ),
     )
     async def explotar_por_handle(
@@ -249,10 +162,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                     try:
                         doc.SendCommand(cmd)
                     except Exception as exc:
-                        # La consola puede seguir colgada de un handle anterior
-                        # si su escape de cierre no basto -- intentar liberarla
-                        # antes de continuar con el siguiente, en vez de abortar
-                        # todo el lote.
                         escapes_con_error.append({"handle": h, "error_sendcommand": str(exc)})
                         forzar_escape_civil3d(client)
                         no_explotados.append(h)
@@ -273,11 +182,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                             ok = True
                             break
 
-                    # Escape defensivo de cierre de iteracion: si el primero no
-                    # basto (o el sondeo dejo la consola en un estado raro), no
-                    # queremos arrastrar el atasco al SendCommand del siguiente
-                    # handle del bucle -- pulsar Escape sobre una consola ya
-                    # libre es inofensivo, asi que se hace siempre.
                     escape_cierre = forzar_escape_civil3d(client)
                     if not escape_cierre.get("success"):
                         escapes_con_error.append({"handle": h, "escape_cierre": escape_cierre})
@@ -333,11 +237,9 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="crear_punto",
         description=(
-            "Crea un punto AutoCAD simple (AcDbPoint) en las coordenadas "
-            "indicadas. LECCION (verificado en vivo 28/09/2026): la capa "
-            "indicada en 'capa' debe existir ya en el dibujo -- si no existe, "
-            "falla con 'Clave no encontrada' al asignar obj.Layer (no la crea "
-            "sola). Crear la capa antes con crear_capa si hace falta."
+            "Crea un punto AutoCAD simple (AcDbPoint) en las coordenadas indicadas. "
+            "LECCION: la capa debe existir ya (crear_capa antes) o falla con 'Clave no "
+            "encontrada'. Ruta: Wiki/paginas/civil3d-com-comandos.md."
         ),
     )
     async def crear_punto(
@@ -367,18 +269,10 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="crear_puntos_multiples",
         description=(
-            "Crea varios puntos AutoCAD simples (AcDbPoint) de una sola vez a partir "
-            "de una lista de coordenadas [x, y, z]. AutoCAD no expone un metodo COM "
-            "de creacion en lote para AcDbPoint (a diferencia de los puntos COGO de "
-            "Civil 3D, que si tienen Points.AddMultiple): esta tool llama a AddPoint "
-            "una vez por punto dentro de una sola invocacion, evitando N idas y "
-            "vueltas MCP separadas. Un fallo en un punto no aborta el resto (se "
-            "reporta en 'errores'), y cada AddPoint individual usa con_reintentos "
-            "ante contencion COM transitoria (RPC_E_CALL_REJECTED) sin repetir "
-            "puntos ya creados. LECCION (verificado en crear_punto 28/09/2026): "
-            "la capa indicada debe existir ya en el dibujo -- crearla antes con "
-            "crear_capa si hace falta, o cada punto fallara con 'Clave no "
-            "encontrada' (se reportaria en 'errores', no abortaria el resto)."
+            "Crea varios puntos AutoCAD simples (AcDbPoint) en una sola llamada a partir "
+            "de una lista [x, y, z]. Un fallo en un punto no aborta el resto (se reporta "
+            "en 'errores'). LECCION: la capa debe existir ya (crear_capa antes) o cada "
+            "punto falla con 'Clave no encontrada'. Ruta: Wiki/paginas/civil3d-com-comandos.md."
         ),
     )
     async def crear_puntos_multiples(
@@ -503,7 +397,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
         try:
             def _run():
                 doc = client.active_doc
-                # Crear capa destino si no existe
                 nombres = [c.Name.lower() for c in doc.Layers]
                 if capa_destino.lower() not in nombres:
                     doc.Layers.Add(capa_destino)

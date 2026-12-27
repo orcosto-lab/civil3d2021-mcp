@@ -1,6 +1,3 @@
-"""
-tools_corridors.py  -  Herramientas para corredores de Civil 3D
-"""
 from __future__ import annotations
 import logging
 from typing import Any, Callable
@@ -68,17 +65,9 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="list_corridors",
         description=(
-            "Lista todos los corredores del dibujo con nombre, descripcion, baselines "
-            "(alineacion y perfil asociados), regiones de cada baseline y el ensamblaje "
-            "aplicado en cada region. "
-            "NO PROBADA (ampliada 25/07/2026): la parte de nombre/descripcion ya "
-            "funcionaba antes; el detalle de baselines/regiones/ensamblaje es nuevo y usa "
-            "nombres de propiedad (AlignmentName, ProfileName, BaselineRegions, "
-            "AssemblyName) tomados de la API .NET de Civil 3D y del proyecto civil3d_github, "
-            "sin confirmar contra el objeto COM real via AeccXUiLand.AeccApplication - la "
-            "guia legacy de COM y la guia .NET documentan superficies distintas y no "
-            "siempre coinciden en nombres. Cada nivel (baseline/region/ensamblaje) falla "
-            "solo para si mismo (queda como '<nivel>_error'), sin abortar el resto."
+            "Lista los corredores del dibujo con nombre, descripcion, baselines "
+            "(alineacion y perfil), regiones y ensamblaje por region. Cada nivel que falle "
+            "se devuelve como '<nivel>_error' sin abortar el resto. NO PROBADA."
         ),
     )
     async def list_corridors() -> dict[str, Any]:
@@ -106,17 +95,8 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
         description=(
             "Lista las feature lines generadas por un corredor a lo largo de su baseline "
             "principal (ej. borde de calzada, cuneta...), agrupadas por codigo, con las "
-            "coordenadas XYZ de cada punto. "
-            "LECCION: `Baseline.MainBaselineFeatureLines.FeatureLinesCol` (coleccion de "
-            "colecciones de `AeccFeatureLine`, cada una con `.CodeName` y "
-            "`.FeatureLinePoints[i].XYZ`) confirmado en la guia oficial de desarrollo de "
-            "Civil3D (Civil3D-DevGuide, 'Listing Feature Lines Along a Baseline') - a "
-            "diferencia de `AlignmentName`/`ProfileName`/`BaselineRegions` en "
-            "`list_corridors`, que siguen sin verificar. NO cubre feature lines "
-            "independientes (creadas a mano o desde alineacion/corredor con 'Create "
-            "Feature Line From...'): no se encontro un metodo COM legacy confirmado para "
-            "crearlas ni listarlas fuera del contexto de un corredor; esa pieza queda "
-            "pendiente para la migracion a pythonnet."
+            "coordenadas XYZ de cada punto. LECCION: no cubre feature lines independientes "
+            "(fuera de un corredor). Ruta: Wiki/paginas/civil3d-com-alineaciones-perfiles.md."
         ),
     )
     async def listar_feature_lines_corredor(nombre_corredor: str) -> dict[str, Any]:

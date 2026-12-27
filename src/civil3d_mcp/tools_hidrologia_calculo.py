@@ -1,18 +1,3 @@
-"""
-tools_hidrologia_calculo.py  -  Hidrologia de calculo puro, sin dependencia de Civil 3D.
-
-Formulas estandar de hidrologia superficial (Metodo Racional, Kirpich, retardo NRCS/SCS,
-hidrograma triangular SCS). Ninguna toca la API de Civil 3D ni requiere el dibujo
-abierto. Formulas verificadas contra fuentes tecnicas independientes (no traducidas del
-proyecto civil3d_sacred, cuyo codigo de hidrologia mezcla objetos Civil3D con calculo
-propio de forma dificil de aislar).
-
-AVISO: son formulas de ESTIMACION RAPIDA de uso extendido en hidrologia superficial,
-no sustituyen la normativa de drenaje aplicable en cada proyecto (en Espana, la
-Instruccion 5.2-IC u otra normativa autonomica/local puede exigir un metodo distinto o
-coeficientes especificos). Verificar siempre contra la normativa vigente antes de un
-calculo de diseno definitivo.
-"""
 from __future__ import annotations
 import logging
 from typing import Any, Callable
@@ -26,11 +11,10 @@ def register(mcp: FastMCP, client, run_com: Callable) -> None:
     @mcp.tool(
         name="estimar_escorrentia",
         description=(
-            "Estima el caudal punta de escorrentia con el Metodo Racional clasico "
-            "Q = C*I*A/360 (Q en m3/s, C adimensional 0-1, I en mm/h, A en hectareas). "
-            "Estimacion rapida para cuencas pequenas (tipicamente <2-4 km2); no sustituye "
-            "la normativa de drenaje aplicable (en Espana, Instruccion 5.2-IC u otra). "
-            "Calculo puro, no requiere Civil 3D abierto."
+            "Estima el caudal punta con el Metodo Racional Q = C*I*A/360 (Q en m3/s, C "
+            "0-1, I en mm/h, A en ha). Para cuencas pequenas; no sustituye la normativa de "
+            "drenaje aplicable (en Espana, 5.2-IC). Calculo puro, no requiere Civil 3D "
+            "abierto."
         ),
     )
     async def estimar_escorrentia(
@@ -131,11 +115,9 @@ def register(mcp: FastMCP, client, run_com: Callable) -> None:
         name="generar_hidrograma",
         description=(
             "Genera un hidrograma unitario sintetico triangular SCS a partir del area de "
-            "la cuenca, la precipitacion efectiva (escorrentia) y el tiempo al pico. "
-            "Qp[m3/s] = 0.208 * A[km2] * Q[mm] / Tp[h] (factor de pico SCS metrico, "
-            "equivalente al 484 imperial); base del hidrograma Tb = 2.67*Tp (relacion "
-            "estandar del hidrograma adimensional SCS, 3/8 del volumen antes del pico). "
-            "Calculo puro, no requiere Civil 3D abierto."
+            "la cuenca, la precipitacion efectiva y el tiempo al pico: Qp[m3/s] = 0.208 * "
+            "A[km2] * Q[mm] / Tp[h], base Tb = 2.67*Tp. Calculo puro, no requiere Civil 3D "
+            "abierto."
         ),
     )
     async def generar_hidrograma(
@@ -169,14 +151,10 @@ def register(mcp: FastMCP, client, run_com: Callable) -> None:
     @mcp.tool(
         name="dimensionar_cuenca_detencion",
         description=(
-            "Estima el volumen de almacenamiento requerido en una cuenca de detencion "
-            "dado un caudal de entrada (punta) y un caudal de salida maximo permitido, "
-            "asumiendo un hidrograma de entrada TRIANGULAR SIMETRICO con base 2*Tc "
-            "(Metodo Racional Modificado simplificado): Vs = Tc*(Qin-Qout)^2 / Qin. "
-            "Es una aproximacion geometrica de estimacion rapida, NO un dimensionado "
-            "final: el volumen real depende de la forma real del hietograma/hidrograma "
-            "de entrada y de la duracion critica de tormenta, que este calculo no evalua. "
-            "Calculo puro, no requiere Civil 3D abierto."
+            "Estima el volumen de una cuenca de detencion dados el caudal punta de entrada "
+            "y el caudal maximo de salida, con hidrograma de entrada triangular simetrico "
+            "de base 2*Tc: Vs = Tc*(Qin-Qout)^2/Qin. Estimacion rapida, no dimensionado "
+            "final. Calculo puro, no requiere Civil 3D abierto."
         ),
     )
     async def dimensionar_cuenca_detencion(

@@ -1,11 +1,3 @@
-"""
-tools_cache.py  -  Cache SQLite de entidades del dibujo
-Escanea capas completas de ModelSpace a una BD SQLite local (fuera de Google Drive)
-para consultas sin el limite de 100 de listar_objetos y sin releer COM.
-BD: una por dibujo, en D:\\ZZZ Topografia\\Temp Civil IA\\<nombre_dwg>.sqlite
-Cada escaneo de capa REEMPLAZA las filas previas de esa capa (datos con timestamp:
-recordar que el usuario edita el dibujo en paralelo y la cache caduca rapido).
-"""
 from __future__ import annotations
 import json
 import logging
@@ -66,7 +58,6 @@ def _extraer_vertices(obj, tipo: str):
         if tipo == "AcDbLine":
             return [list(obj.StartPoint), list(obj.EndPoint)]
         coords = list(obj.Coordinates)
-        # AcDbPolyline (LWPolyline) usa pares 2D; 2d/3dPolyline usan tripletas
         paso = 2 if tipo == "AcDbPolyline" else 3
         return [list(coords[i:i + paso]) for i in range(0, len(coords), paso)]
     except Exception:
@@ -78,18 +69,11 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="escanear_capa_a_db",
         description=(
-            "Escanea TODOS los objetos de una capa de ModelSpace (sin limite de 100) y los vuelca "
-            "a una BD SQLite local (una por dibujo, en D:\\ZZZ Topografia\\Temp Civil IA). Guarda handle, "
-            "tipo, capa, color, TextString, punto de insercion y vertices (JSON). Reemplaza los datos "
-            "previos de esa capa. Consultar despues con consultar_db. Para vistazos rapidos de <100 "
-            "objetos usar listar_objetos (mas ligero). "
-            "LECCION (wiki civil3d-com-api.md #1, aplicado 28/09/2026): itera todo "
-            "ModelSpace en una sola llamada, igual que listar_objetos/contar_objetos "
-            "-- envuelta con reintento automatico ante RPC_E_CALL_REJECTED "
-            "(contencion COM transitoria de Civil 3D, mas probable cuanto mas "
-            "grande el dibujo/la capa; confirmado en vivo con >10 fallos seguidos "
-            "escaneando 213 objetos, resuelto con reintentos). No es un dialogo "
-            "colgado -- ver con_reintentos en client.py."
+            "Escanea todos los objetos de una capa de ModelSpace (sin limite de 100) a una "
+            "BD SQLite local, una por dibujo. Guarda handle, tipo, capa, color, "
+            "TextString, punto de insercion y vertices (JSON); reemplaza los datos previos "
+            "de esa capa. Consultar con consultar_db. Para menos de 100 objetos usar "
+            "listar_objetos."
         ),
     )
     async def escanear_capa_a_db(capa: str, incluir_vertices: bool = True) -> dict[str, Any]:

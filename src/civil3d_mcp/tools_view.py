@@ -1,6 +1,3 @@
-"""
-tools_view.py  -  Control de vistas y zoom en AutoCAD/Civil 3D
-"""
 from __future__ import annotations
 import logging
 from typing import Any, Callable
@@ -22,9 +19,8 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="zoom_extension",
         description=(
-            "Ajusta la vista a la extension de los objetos del dibujo (ZoomExtents COM "
-            "nativo, sin SendCommand — no necesita verificacion por log). Con el dibujo "
-            "vacio muestra los limites."
+            "Ajusta la vista a la extension de los objetos del dibujo. Con el dibujo vacio "
+            "muestra los limites."
         ),
     )
     async def zoom_extension() -> dict[str, Any]:
@@ -39,11 +35,10 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="zoom",
         description=(
-            "Zoom Todo (ZoomAll COM nativo, sin SendCommand). Muestra los limites del "
-            "dibujo o la extension de los objetos, lo que sea mayor. LECCION: en vistas "
-            "3D es identico a zoom_extension; en planta 2D con geometria dentro de "
-            "limites encuadra los limites (rectangulo de plantilla), no los objetos — "
-            "para cenir a los objetos usar zoom_extension."
+            "Zoom Todo: muestra los limites del dibujo o la extension de los objetos, lo "
+            "que sea mayor. LECCION: en planta 2D encuadra los limites del dibujo, no los "
+            "objetos; para cenir a los objetos usar zoom_extension. Ruta: "
+            "Wiki/paginas/civil3d-com-comandos.md."
         ),
     )
     async def zoom() -> dict[str, Any]:
@@ -58,15 +53,13 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="zoom_escala",
         description=(
-            "Aplica un zoom por factor de escala relativo a la vista actual (ZoomScaled "
-            "COM nativo, sin SendCommand). Valores > 1 acercan, < 1 alejan. Ejemplo: 2 "
-            "dobla el zoom."
+            "Aplica un zoom por factor relativo a la vista actual: >1 acerca, <1 aleja (2 "
+            "dobla el zoom)."
         ),
     )
     async def zoom_escala(escala: float) -> dict[str, Any]:
         try:
             def _run():
-                # 1 = acZoomScaledRelative (relativo a la vista actual, como nX)
                 client.active_doc.Application.ZoomScaled(escala, 1)
                 return {"success": True, "escala": escala}
             return await run_com(_run)
@@ -76,8 +69,7 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="zoom_previo",
         description=(
-            "Vuelve a la vista anterior (ZoomPrevious COM nativo, sin SendCommand). "
-            "Solo restaura la inmediatamente anterior."
+            "Vuelve a la vista inmediatamente anterior."
         ),
     )
     async def zoom_previo() -> dict[str, Any]:
@@ -92,8 +84,8 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="zoom_ventana",
         description=(
-            "Zoom a una ventana rectangular definida por dos esquinas en coordenadas "
-            "del dibujo (ZoomWindow COM nativo, sin SendCommand). NO PROBADA aun."
+            "Zoom a una ventana rectangular definida por dos esquinas en coordenadas del "
+            "dibujo. NO PROBADA."
         ),
     )
     async def zoom_ventana(x1: float, y1: float, x2: float, y2: float) -> dict[str, Any]:
@@ -109,8 +101,7 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
         name="zoom_centro",
         description=(
             "Centra la vista en un punto con una altura de vista dada en unidades de "
-            "dibujo (ZoomCenter COM nativo, sin SendCommand). alto_vista pequeno = mas "
-            "zoom. NO PROBADA aun."
+            "dibujo (alto_vista pequeno = mas zoom). NO PROBADA."
         ),
     )
     async def zoom_centro(x: float, y: float, alto_vista: float) -> dict[str, Any]:
@@ -125,10 +116,9 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="zoom_objeto",
         description=(
-            "Encuadra la vista sobre un objeto concreto identificado por su handle: "
-            "bounding box real del objeto + margen porcentual + ZoomWindow (todo COM "
-            "nativo, sin SendCommand). LECCION: en bloques rotados el bounding box "
-            "sobre-estima el area (limitacion heredada de GetBoundingBox). NO PROBADA aun."
+            "Encuadra la vista sobre un objeto (por handle) con un margen porcentual. NO "
+            "PROBADA. LECCION: en bloques rotados el bounding box sobre-estima el area. "
+            "Ruta: Wiki/paginas/civil3d-com-secciones-solidos.md."
         ),
     )
     async def zoom_objeto(handle: str, margen: float = 0.15) -> dict[str, Any]:
@@ -139,7 +129,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                 min_pt, max_pt = obj.GetBoundingBox()
                 dx = (max_pt[0] - min_pt[0]) * margen
                 dy = (max_pt[1] - min_pt[1]) * margen
-                # margen minimo absoluto por si el objeto es puntual/degenerado
                 dx = max(dx, 0.5)
                 dy = max(dy, 0.5)
                 doc.Application.ZoomWindow(
@@ -160,9 +149,7 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="vista_planta",
         description=(
-            "Activa la vista en planta (vista superior, SCP mundo). COM nativo "
-            "(ActiveViewport.Direction = (0,0,1) + reasignacion del viewport "
-            "activo, obligatoria para que el cambio surta efecto), sin SendCommand."
+            "Activa la vista en planta (vista superior, SCP universal)."
         ),
     )
     async def vista_planta() -> dict[str, Any]:
@@ -180,10 +167,7 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="vista_isometrica_sw",
         description=(
-            "Activa la vista isometrica SW (suroeste). Util para ver superficies "
-            "3D. COM nativo (ActiveViewport.Direction = (-1,-1,1) + reasignacion "
-            "del viewport activo, obligatoria para que el cambio surta efecto), "
-            "sin SendCommand."
+            "Activa la vista isometrica SW (suroeste)."
         ),
     )
     async def vista_isometrica_sw() -> dict[str, Any]:
@@ -200,7 +184,7 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
 
     @mcp.tool(
         name="regenerar_vista",
-        description="Regenera la vista del dibujo (equivalente a REGEN). Util para actualizar la pantalla.",
+        description="Regenera la vista del dibujo (equivalente a REGEN).",
     )
     async def regenerar_vista() -> dict[str, Any]:
         try:

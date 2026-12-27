@@ -1,8 +1,3 @@
-"""
-server.py  -  Punto de entrada del servidor MCP para Civil 3D
-Arquitectura: fastmcp + COM (pywin32)
-Requiere: Civil 3D abierto con un dibujo activo antes de iniciar Claude Desktop
-"""
 from __future__ import annotations
 import asyncio
 import logging
@@ -54,7 +49,6 @@ async def run_com(fn):
     return await loop.run_in_executor(_executor, fn)
 
 
-# Registrar todos los modulos de herramientas
 tools_drawing.register(mcp, client, run_com)
 tools_cogo.register(mcp, client, run_com)
 tools_lines.register(mcp, client, run_com)

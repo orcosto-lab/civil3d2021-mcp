@@ -1,8 +1,3 @@
-"""
-client.py  -  Cliente COM para Civil 3D / AutoCAD
-Gestiona la conexion via pywin32 (win32com.client)
-La conexion se establece de forma lazy en cada llamada.
-"""
 from __future__ import annotations
 import logging
 import time
@@ -26,7 +21,22 @@ class Civil3DClient:
 
     def __init__(self):
         self._acad = None
-        self._doc = None
+        self._civil_doc = None
+
+    @property
+    def _doc(self):
+        """Documento Civil 3D. Conecta en diferido si todavia no hay conexion,
+        para que las tools que leen client._doc no fallen como primera llamada."""
+        if self._acad is None:
+            try:
+                self._connect()
+            except Civil3DError:
+                pass
+        return self._civil_doc
+
+    @_doc.setter
+    def _doc(self, value):
+        self._civil_doc = value
 
     def _connect(self):
         try:
@@ -62,9 +72,11 @@ class Civil3DClient:
             log.warning("AeccDocument no disponible, usando fallback ModelSpace")
             return None
         try:
-            points = self._doc.Points
-            _ = points.Count
-            return points
+            def _obtener():
+                points = self._doc.Points
+                _ = points.Count
+                return points
+            return con_reintentos(_obtener)
         except Exception as exc:
             log.warning(f"Points COM fallo ({exc}), usando fallback ModelSpace")
             return None
@@ -81,10 +93,6 @@ class Civil3DClient:
     def model_space(self):
         return self.active_doc.ModelSpace
 
-
-# ---------------------------------------------------------------------------
-# Helpers reutilizables para tools_*.py
-# ---------------------------------------------------------------------------
 
 def iter_com_collection(col):
     """
@@ -155,14 +163,6 @@ def variant_out_double():
     return win32com.client.VARIANT(pythoncom.VT_R8 | pythoncom.VT_BYREF, 0.0)
 
 
-# HRESULT de RPC_E_CALL_REJECTED. Civil 3D es una app STA: un unico hilo
-# atiende su interfaz Y las llamadas COM entrantes. Si ese hilo esta ocupado
-# un instante (autoguardado, comprobacion de variables de sistema, redibujado),
-# cualquier llamada COM externa que llegue justo entonces recibe este error.
-# No es un dialogo colgado ni un bug de la tool que lo sufre -- es contencion
-# transitoria de la arquitectura COM de AutoCAD. Confirmado en vivo 07/09/2026:
-# el mismo error aparecia en llamadas identicas repetidas segundos despues,
-# coincidiendo con un autoguardado visible en leer_historial_comandos.
 RPC_CALL_REJECTED = "-2147418111"
 
 
@@ -171,38 +171,18 @@ def forzar_escape_civil3d(client, intentos_foco: int = 3, espera_foco: float = 0
     Pulsacion de Escape REAL a nivel de sistema operativo sobre la ventana de
     AutoCAD/Civil 3D -- para liberar la consola cuando un comando enviado via
     SendCommand se queda colgado esperando seleccion (p.ej. EXPLODE en
-    "Designe objeto:"). LECCION (28/09/2026): un caracter ESC dentro de la
-    propia cadena de SendCommand NO sirve -- SendCommand rechaza la llamada
-    entera con "Entrada no valida" (COM exception sincrona), tanto suelto como
-    pegado al final de un comando completo. Solo una pulsacion de teclado real
-    (a nivel de Windows, no de COM) libera la consola -- confirmado en pruebas
-    reales con el usuario pulsando Escape manualmente.
+    "Designe objeto:").
 
-    Usa Application.HWND (ventana principal de AutoCAD), NO Document.HWND
-    (puede ser un MDI child interno, menos fiable para SetForegroundWindow).
-    SIEMPRE verifica que el foco realmente cambio antes de mandar la tecla --
-    SetForegroundWindow puede fallar en silencio por restricciones del propio
-    Windows (mismo problema ya documentado en el wiki para MCPControl/
-    computer-use: "no fiarse de que una accion de cambio de foco/ventana hizo
-    lo que su nombre sugiere sin verificarlo"). Si no se puede confirmar el
-    foco, NO se envia ninguna tecla (mejor no hacer nada que pulsar Escape en
-    la ventana equivocada).
+    Usa Application.HWND (ventana principal de AutoCAD), NO Document.HWND.
+    SIEMPRE verifica que el foco realmente cambio antes de mandar la tecla; si
+    no se puede confirmar el foco, NO se envia ninguna tecla.
 
     Reutilizable desde cualquier tool que dependa de SendCommand y pueda
-    toparse con un prompt de seleccion colgado -- no es exclusivo de
-    explotar_objeto/explotar_por_handle.
+    toparse con un prompt de seleccion colgado.
 
-    LECCION (28/09/2026): win32gui.SetForegroundWindow "a pelo" puede fallar
-    con WinError 0 ("No error message is available") por el "foreground lock"
-    de Windows -- un proceso en segundo plano (como este servidor MCP) no
-    puede robar el primer plano salvo que cumpla ciertas condiciones (haber
-    recibido input reciente, ser el mismo hilo que la ventana activa, etc.).
-    Confirmado en vivo: fallo real durante una prueba con el usuario delante de la
-    pantalla, dejando el EXPLODE colgado sin liberar. Arreglo: adjuntar la
-    cola de entrada del hilo actual a la del hilo de la ventana en primer
-    plano via AttachThreadInput (tecnica estandar de la Win32 API para este
-    caso, documentada por Microsoft) antes de llamar a SetForegroundWindow;
-    se desadjunta siempre en el finally, incluso si algo falla a medias.
+    LECCION: un ESC dentro de la cadena SendCommand se rechaza; solo sirve una
+    pulsacion real de teclado. Para ganar el foco usar AttachThreadInput y
+    desadjuntar siempre en el finally. Ruta: Wiki/paginas/civil3d-com-conexion.md.
     """
     import ctypes
     import win32gui
@@ -283,17 +263,10 @@ def con_reintentos(fn, intentos: int = 6, espera: float = 0.3):
     """
     Ejecuta fn() reintentando SOLO ante RPC_E_CALL_REJECTED; cualquier otro
     error se relanza de inmediato (no es contencion transitoria, es un fallo
-    real que hay que ver). LECCION: iterar una coleccion COM grande
-    (`for x in col`) hace una llamada COM implicita por cada item; un try/
-    except puesto solo en el CUERPO del bucle no cubre un fallo en el propio
-    mecanismo de iteracion (`next()`), asi que un unico fallo transitorio a
-    mitad de una coleccion de cientos/miles de objetos aborta la llamada
-    entera pese a los try/except internos. Hay que envolver la operacion
-    COMPLETA (la funcion que hace el bucle) y reintentarla entera, no un
-    solo item. La probabilidad de toparse con una ventana ocupada de Civil3D
-    crece con el numero de idas y vueltas COM de una sola llamada -- por eso
-    esto se nota mas en tools que iteran ModelSpace/Points completos que en
-    llamadas sueltas de 2-3 propiedades.
+    real que hay que ver).
+
+    LECCION: envolver la operacion COMPLETA que itera la coleccion, no el cuerpo
+    del bucle. Ruta: Wiki/paginas/civil3d-com-conexion.md.
     """
     ultimo = None
     for _ in range(intentos):

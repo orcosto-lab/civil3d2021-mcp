@@ -1,29 +1,3 @@
-"""
-tools_solidos.py  -  Solidificacion de perfiles de viga (polilineas/lineas) mediante EXTRUDE
-
-Problema que resuelve: EXTRUDE exige un perfil cerrado Y exactamente coplanar para
-producir un AcDb3dSolid; si el perfil esta cerrado pero con vertices ligeramente
-alabeados (aunque sean pocos mm de desviacion), AutoCAD genera un AcDbExtrudedSurface
-en su lugar, sin dar ningun error explicito. Caso real que origino esta herramienta:
-vigas en capa "05- Vigas" (15/07/2026).
-
-solidificar_viga acepta 1 o 2 handles de origen:
-  - 1 handle: una AcDb3dPolyline cerrada con 4 vertices unicos (rectangulo). Se corrige
-    la planaridad definiendo el plano por los 3 primeros vertices y proyectando el 4o
-    sobre ese plano (correccion minima, no minimos cuadrados).
-  - 2 handles: dos segmentos abiertos de 2 vertices (AcDbLine o AcDb3dPolyline/2 vert),
-    que representan los dos lados largos de la viga sin los lados cortos que cierren
-    el rectangulo. Se reconstruye el rectangulo emparejando los extremos mas cercanos
-    entre ambos segmentos, y se aplica la misma correccion de planaridad.
-
-En ambos casos se crea una AcDb3dPolyline nueva y cerrada con los vertices corregidos,
-se borran los objetos de origen (borrar_original=True por defecto) y se extruye la
-nueva polilinea `altura` metros con EXTRUDE en modo Solido explicito (_MO _SO), por si
-el modo de extrusion del dibujo hubiera quedado en Superficie. La direccion de la
-extrusion es siempre perpendicular al plano corregido del perfil (perpendicular a los
-lados cortos), que es lo correcto para vigas inclinadas: no hace falta indicar direccion,
-EXTRUDE la toma del plano del perfil.
-"""
 from __future__ import annotations
 import logging
 import math
@@ -117,26 +91,16 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="solidificar_viga",
         description=(
-            "Convierte un perfil de viga (1 o 2 handles) en un AcDb3dSolid extruido "
-            "`altura` metros, perpendicular al plano corregido del perfil (correcto "
-            "para vigas inclinadas, no hace falta indicar direccion). Con 1 handle: "
-            "una AcDb3dPolyline cerrada de 4 vertices unicos; corrige planaridad "
-            "definiendo el plano por los 3 primeros vertices y proyectando el 4o. "
-            "Con 2 handles: dos segmentos abiertos de 2 vertices (AcDbLine o "
-            "AcDb3dPolyline) que son los 2 lados largos de la viga sin cerrar; "
-            "reconstruye el rectangulo emparejando extremos mas cercanos y aplica "
-            "la misma correccion de planaridad. Crea una AcDb3dPolyline nueva y "
-            "cerrada, borra los objetos de origen (salvo borrar_original=False), y "
-            "extruye con EXTRUDE en modo Solido explicito (_MO _SO), por si el modo "
-            "de extrusion del dibujo hubiera quedado en Superficie. "
-            "LECCION: los 2 handles del modo de 2 segmentos deben ser los lados LARGOS "
-            "(paralelos, proximos); con los lados cortos el emparejamiento puede cruzarse. "
-            "LECCION: la direccion de extrusion no es consistente entre vigas del mismo lote - "
-            "revisar visualmente tras cada lote y corregir a mano las invertidas. "
-            "LECCION: esta tool va por SendCommand y puede fallar sin devolver error (EXTRUDE "
-            "puede crear superficie en vez de solido) - tras ejecutarla, verificar el resultado "
-            "real con leer_historial_comandos; si el registro esta desactivado, pedir "
-            "autorizacion para activar_historial_comandos (nunca activarlo sin avisar)."
+            "Convierte un perfil de viga en un AcDb3dSolid extruido `altura` m "
+            "perpendicular al plano del perfil (vale para vigas inclinadas). Admite 1 "
+            "handle (AcDb3dPolyline cerrada de 4 vertices) o 2 handles (segmentos de 2 "
+            "vertices). Corrige la planaridad, crea una AcDb3dPolyline cerrada nueva, "
+            "borra el origen (salvo borrar_original=False) y extruye en modo solido. "
+            "LECCION: con 2 handles usar los lados LARGOS; la direccion de extrusion varia "
+            "entre vigas: revisar cada lote y corregir las invertidas. Ruta: "
+            "Wiki/paginas/civil3d-com-secciones-solidos.md. LECCION: EXTRUDE puede crear "
+            "superficie en vez de solido; verificar el resultado con "
+            "leer_historial_comandos. Ruta: Wiki/paginas/civil3d-com-secciones-solidos.md."
         ),
     )
     async def solidificar_viga(

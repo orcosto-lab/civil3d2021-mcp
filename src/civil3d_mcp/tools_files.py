@@ -1,6 +1,3 @@
-"""
-tools_files.py  -  Gestion del archivo DWG (guardar, purgar, cambiar documento)
-"""
 from __future__ import annotations
 import logging
 from typing import Any, Callable
@@ -43,16 +40,10 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="purgar_dibujo",
         description=(
-            "Purga el dibujo eliminando todos los elementos con nombre sin referencia "
-            "(capas, bloques, tipos de linea, estilos de texto/cota, etc.) via el metodo "
-            "nativo Document.PurgeAll (COM directo, sin SendCommand, sin FILEDIA ni "
-            "dialogos, sin verificacion por log). Equivale a 'purge' > Todos > Si a todo. "
-            "Solo elimina lo que tiene cero referencias reales - no puede borrar nada en uso. "
-            "Llama a PurgeAll dos veces: una pasada puede dejar elementos que solo se liberan "
-            "al purgar primero otro elemento que los referenciaba (encadenamiento de "
-            "referencias, documentado por Autodesk); la segunda pasada resuelve esas cadenas. "
-            "LECCION: para purgar SOLO capas vacias con proteccion de capa activa/'0', usar "
-            "eliminar_capas_vacias en su lugar - purgar_dibujo no distingue y no protege nada."
+            "Purga todos los elementos con nombre sin referencia (capas, bloques, tipos de "
+            "linea, estilos...), sin dialogos. Equivale a PURGE > Todos. No borra nada en "
+            "uso. LECCION: para purgar solo capas vacias protegiendo la capa activa y la "
+            "'0', usar eliminar_capas_vacias. Ruta: Wiki/paginas/civil3d-com-comandos.md."
         ),
     )
     async def purgar_dibujo() -> dict[str, Any]:
@@ -62,7 +53,7 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                 antes_capas = doc.Layers.Count
                 antes_bloques = doc.Blocks.Count
                 doc.PurgeAll()
-                doc.PurgeAll()  # segunda pasada: resuelve referencias anidadas liberadas por la primera
+                doc.PurgeAll()
                 despues_capas = doc.Layers.Count
                 despues_bloques = doc.Blocks.Count
                 return {
@@ -79,9 +70,8 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="activar_dibujo",
         description=(
-            "Activa (hace current) un documento DWG abierto en Civil 3D por nombre parcial. "
-            "Ejemplo: 'Drawing2' activa el dibujo cuyo nombre contiene ese texto. "
-            "Devuelve lista de documentos abiertos si no se encuentra el nombre."
+            "Activa un documento DWG abierto por nombre parcial (p.ej. 'Drawing2'). Si no "
+            "lo encuentra, devuelve la lista de documentos abiertos."
         ),
     )
     async def activar_dibujo(nombre: str) -> dict[str, Any]:

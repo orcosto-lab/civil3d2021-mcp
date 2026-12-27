@@ -1,6 +1,3 @@
-"""
-tools_layers.py  -  Gestion de capas en AutoCAD/Civil 3D
-"""
 from __future__ import annotations
 import logging
 from typing import Any, Callable
@@ -94,10 +91,8 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="eliminar_capas_vacias",
         description=(
-            "Elimina todas las capas que no tienen objetos asignados (excepto la capa 0 y "
-            "la capa activa). Usa la propiedad nativa Layer.Used (COM) en vez de escanear "
-            "ModelSpace a mano: mas eficiente y detecta uso en TODO el dibujo (incluye "
-            "Paper Space y definiciones de bloque, no solo ModelSpace)."
+            "Elimina todas las capas sin objetos (excepto la '0' y la capa activa). "
+            "Detecta uso en todo el dibujo, incluidos Paper Space y definiciones de bloque."
         ),
     )
     async def eliminar_capas_vacias() -> dict[str, Any]:
@@ -140,10 +135,9 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="activar_visibilidad_capa",
         description=(
-            "Enciende o apaga la visibilidad de una capa (propiedad LayerOn). Distinto de "
-            "congelar_capa (Freeze, tambien excluye la capa del calculo de zoom/regen) y de "
-            "bloquear_capa (Lock, impide edicion pero mantiene visible). Una capa apagada "
-            "sigue existiendo y sus objetos siguen contandose en listar_objetos/contar_objetos."
+            "Enciende o apaga una capa (LayerOn). Distinto de congelar_capa y de "
+            "bloquear_capa. Los objetos de una capa apagada siguen contando en "
+            "listar_objetos/contar_objetos."
         ),
     )
     async def activar_visibilidad_capa(nombre: str, encender: bool = True) -> dict[str, Any]:
@@ -161,9 +155,8 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="imprimir_capa",
         description=(
-            "Activa o desactiva la propiedad Plottable de una capa: si se incluye al "
-            "plotear/imprimir, independientemente de su visibilidad en pantalla (LayerOn) "
-            "o de si esta congelada/bloqueada. NO PROBADA aun."
+            "Activa o desactiva si una capa se imprime (Plottable), independientemente de "
+            "su visibilidad. NO PROBADA."
         ),
     )
     async def imprimir_capa(nombre: str, imprimir: bool = True) -> dict[str, Any]:
@@ -181,12 +174,11 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="linea_capa",
         description=(
-            "Cambia el tipo de linea (Linetype) y/o el grosor (Lineweight, en centesimas "
-            "de mm segun el enum AcLineWeight: 0,5,9,13,15,18,20,25,30,35,40,50,53,60,70,80,90,"
-            "100,106,120,140,158,200,211; -1=ByBlock, -2=ByLayer, -3=Default) de una capa. "
-            "Al menos uno de los dos parametros debe indicarse. Si el tipo de linea no esta "
-            "cargado en el dibujo, intenta cargarlo desde acad.lin antes de asignarlo. "
-            "NO PROBADA aun."
+            "Cambia el tipo de linea y/o el grosor de una capa (al menos uno). Lineweight "
+            "en centesimas de mm: "
+            "0,5,9,13,15,18,20,25,30,35,40,50,53,60,70,80,90,100,106,120,140,158,200,211; "
+            "-1=ByBlock, -2=ByLayer, -3=Default. Si el tipo de linea no esta cargado, lo "
+            "carga de acad.lin. NO PROBADA."
         ),
     )
     async def linea_capa(
@@ -223,9 +215,8 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="renombrar_capa",
         description=(
-            "Renombra una capa existente (propiedad Name via COM directo, sin SendCommand). "
-            "No permite renombrar la capa '0' ni la capa Defpoints. Si el nombre nuevo ya "
-            "existe, devuelve error sin modificar nada (AutoCAD no permite nombres duplicados)."
+            "Renombra una capa. No permite renombrar la '0' ni Defpoints; si el nombre "
+            "nuevo ya existe, devuelve error sin cambiar nada."
         ),
     )
     async def renombrar_capa(nombre_actual: str, nombre_nuevo: str) -> dict[str, Any]:
@@ -279,7 +270,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                             })
 
                         elif tipo in ("AcDbPolyline", "AcDb2dPolyline"):
-                            # LwPolyline: Coordinates es array plano [x1,y1,x2,y2,...]
                             coords = list(obj.Coordinates)
                             elev = 0.0
                             try:
@@ -323,7 +313,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                             })
 
                         else:
-                            # Intento generico via Coordinates o StartPoint/EndPoint
                             try:
                                 coords = list(obj.Coordinates)
                                 resultados.append({
@@ -349,13 +338,10 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="auditar_capas",
         description=(
-            "Audita las capas del dibujo contra un estandar simple que TU defines: patron "
-            "de nombre (regex opcional), lista de colores ACI permitidos (opcional) y lista "
-            "de lineweights permitidos en centesimas de mm (opcional, ver enum AcLineWeight "
-            "en `linea_capa`). No hay ninguna tabla de estandares de Autodesk/normativa "
-            "hardcodeada: cada oficina/proyecto tiene su propio convenio de capas, asi que "
-            "tu aportas las reglas. Protege siempre '0' y 'Defpoints' (nunca se marcan como "
-            "incumplimiento). Solo lectura, no modifica nada (ver `corregir_capas`)."
+            "Audita las capas contra reglas que indica el llamante: patron de nombre "
+            "(regex), colores ACI permitidos y lineweights permitidos (centesimas de mm, "
+            "ver linea_capa). Ignora '0' y Defpoints. Solo lectura (para corregir, "
+            "corregir_capas)."
         ),
     )
     async def auditar_capas(
@@ -415,11 +401,9 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="corregir_capas",
         description=(
-            "Aplica correcciones a las capas que incumplen el estandar (ver `auditar_capas`): "
-            "puede renombrar (via mapa nombre_actual->nombre_nuevo), recolorear o cambiar el "
-            "lineweight de las capas indicadas. Protege siempre '0' y 'Defpoints'. Cada capa "
-            "se procesa de forma independiente: si una falla, se registra el error y se sigue "
-            "con las demas (no aborta todo el lote)."
+            "Corrige capas renombrando (mapa nombre_actual->nombre_nuevo), recoloreando o "
+            "cambiando el lineweight. Protege '0' y Defpoints. Cada capa se procesa por "
+            "separado: un fallo no aborta el resto."
         ),
     )
     async def corregir_capas(

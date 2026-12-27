@@ -1,12 +1,3 @@
-"""
-tools_lineas_muestreo.py  -  Lineas de muestreo transversal nativas de Civil 3D
-(Sample Lines), asociadas a una alineacion, para generar secciones.
-
-Complementa (no sustituye) el flujo manual existente de PSC sobre AcDbSection
-(ver tools_cotas.py: acotar_seccion/detectar_seccion) - esta via crea objetos
-nativos AeccSampleLineGroup/AeccSampleLine que Civil3D reconoce como tales
-(secciones, vistas de seccion, etc.), en vez de un AcDbSection generico.
-"""
 from __future__ import annotations
 import logging
 from typing import Any, Callable
@@ -28,22 +19,11 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="crear_lineas_muestreo",
         description=(
-            "Crea un grupo de lineas de muestreo (Sample Line Group) nativo de Civil3D "
-            "sobre una alineacion, con una linea perpendicular cada intervalo_m metros. "
-            "Opcionalmente asocia una superficie para que generen secciones. "
-            "LECCION: confirmado en la guia oficial de desarrollo de Civil3D "
-            "(Civil3D-DevGuide, 'Creating a Sample Line' + 'Defining Sample Lines'). Los "
-            "3 estilos requeridos por `SampleLineGroups.Add` (GroupPlotStyle, "
-            "SampleLineStyle, SampleLineLabelStyle) se toman como el PRIMERO disponible "
-            "en el dibujo (`Item(0)`) siguiendo el mismo patron del ejemplo oficial ('el "
-            "que sea, usamos el que ya tenga el dibujo') - si el dibujo no tiene ninguno "
-            "de un tipo, esta tool falla con un error claro en vez de crear uno nuevo. "
-            "NO se usa `AddByStationRange` (necesitaria instanciar un objeto "
-            "`AeccStationRange` con ~10 propiedades y 2 enums COM sin valor confirmado): "
-            "en su lugar, esta tool calcula las estaciones ella misma en Python y llama a "
-            "`SampleLineGroup.SampleLines.AddByStation` una vez por estacion (metodo mas "
-            "simple, sin enums, totalmente confirmado). Tope duro de 500 lineas de "
-            "muestreo por llamada."
+            "Crea un grupo de lineas de muestreo de Civil 3D sobre una alineacion, con una "
+            "linea perpendicular cada intervalo_m metros, y opcionalmente le asocia una "
+            "superficie. Maximo 500 lineas por llamada. LECCION: los 3 estilos requeridos "
+            "se toman como el primero disponible del dibujo; si falta alguno de un tipo, "
+            "la tool falla. Ruta: Wiki/paginas/civil3d-com-alineaciones-perfiles.md."
         ),
     )
     async def crear_lineas_muestreo(

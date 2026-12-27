@@ -1,6 +1,3 @@
-"""
-tools_geometria.py  -  Calculos geometricos: bounding box y encaje de bloques sobre superficies
-"""
 from __future__ import annotations
 import logging
 import math
@@ -28,7 +25,7 @@ def _bbox_local_definicion(doc, nombre_efectivo: str) -> tuple[list[float], list
         try:
             mn, mx = ent.GetBoundingBox()
         except Exception:
-            continue  # entidades sin extents finitos (p.ej. attdefs ocultas)
+            continue
         mn, mx = list(mn), list(mx)
         for k in range(3):
             min_acc[k] = min(min_acc[k], mn[k])
@@ -53,7 +50,7 @@ def _esquinas_reales_rotadas(
     """
     Transforma las 4 esquinas en planta del bbox local (escala -> rotacion Z ->
     traslacion por punto de insercion) para obtener su posicion real en WCS.
-    Asume rotacion solo en Z (sin inclinacion 3D), segun lo confirmado por el usuario.
+    Asume rotacion solo en Z (sin inclinacion 3D).
     """
     esquinas_locales = [
         (min_local[0], min_local[1]),
@@ -65,13 +62,10 @@ def _esquinas_reales_rotadas(
     sin_r = math.sin(rotacion_rad)
     esquinas_wcs = []
     for lx, ly in esquinas_locales:
-        # 1. escala
         sx = lx * escala_x
         sy = ly * escala_y
-        # 2. rotacion Z (antihoraria, sentido AutoCAD)
         rx = sx * cos_r - sy * sin_r
         ry = sx * sin_r + sy * cos_r
-        # 3. traslacion por punto de insercion
         wx = rx + insercion[0]
         wy = ry + insercion[1]
         esquinas_wcs.append([wx, wy])
@@ -83,14 +77,9 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="obtener_bounding_box",
         description=(
-            "Devuelve el bounding box real (min/max X,Y,Z en WCS) de un objeto "
-            "identificado por su handle, via GetBoundingBox COM. Funciona con "
-            "cualquier entidad con extents finitos: AcDbBlockReference, polilineas, "
-            "lineas, etc. AVISO: si el objeto es un AcDbBlockReference ROTADO en "
-            "planta, este bounding box esta alineado a los ejes WCS y por tanto NO "
-            "coincide con las esquinas reales del bloque (sera mas grande que la "
-            "huella real). Para bloques rotados usar encajar_bloque_en_superficie, "
-            "que calcula la huella real rotada."
+            "Devuelve el bounding box (min/max X,Y,Z en WCS) de un objeto por handle. En "
+            "bloques rotados en planta el bounding box esta alineado a los ejes y es mayor "
+            "que la huella real; para eso usar encajar_bloque_en_superficie."
         ),
     )
     async def obtener_bounding_box(handle: str) -> dict[str, Any]:
@@ -112,17 +101,10 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="encajar_bloque_en_superficie",
         description=(
-            "Eleva un bloque (AcDbBlockReference) en Z, sin modificar sus coordenadas "
-            "X/Y, hasta que su cara superior quede tangente por debajo de una "
-            "superficie TIN, en el punto mas desfavorable. Calcula la huella REAL del "
-            "bloque (respetando rotacion en planta y escala X/Y) a partir de la "
-            "definicion de bloque, no del bounding box alineado a ejes WCS, evitando "
-            "sobre-estimar el area en bloques rotados. Muestrea la superficie en las 4 "
-            "esquinas reales del rectangulo rotado, toma la elevacion minima, y "
-            "desplaza el bloque en Z para que su cara superior coincida con esa cota "
-            "(menos la holgura indicada). Asume rotacion solo en el eje Z (sin "
-            "inclinacion 3D del bloque). Util para encajar cajones, arquetas o "
-            "estructuras prefabricadas bajo una superficie de terreno o forjado."
+            "Eleva un bloque (AcDbBlockReference) en Z, sin cambiar X/Y, hasta que su cara "
+            "superior quede bajo una superficie TIN en el punto mas desfavorable de su "
+            "huella real (respeta rotacion en planta y escala X/Y), menos la holgura "
+            "indicada. Asume rotacion solo en Z."
         ),
     )
     async def encajar_bloque_en_superficie(
@@ -155,8 +137,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                         f"(es {obj.ObjectName})."
                     )
 
-                # Z superior real del bloque ya insertado (no depende de la
-                # rotacion en planta, solo de rotacion 3D, que se asume nula)
                 _, max_pt_wcs = obj.GetBoundingBox()
                 z_top_actual = list(max_pt_wcs)[2]
 

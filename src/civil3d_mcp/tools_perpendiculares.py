@@ -1,14 +1,3 @@
-"""
-tools_perpendiculares.py  -  Generacion de perpendiculares con pendiente desde un eje (rasante)
-hasta los bordes de calzada, para bombeo/peralte simple a dos aguas.
-
-Metodo validado (14/07/2026): eje "Perfil" (AcDb3dPolyline con cota
-real) + bordes "Calles" (2 AcDb3dPolyline). Genera 2 lineas 3D por estacion (izq/der),
-cortando contra los bordes reales y aplicando una pendiente descendente constante desde
-el eje. Estaciones = rejilla cada N metros + puntos donde la pendiente longitudinal del
-eje cambia mas de un umbral (deteccion por ventana, no punto a punto, para evitar ruido
-de levantamiento).
-"""
 from __future__ import annotations
 import logging
 import math
@@ -65,15 +54,12 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="generar_perpendiculares",
         description=(
-            "Genera lineas 3D perpendiculares a un eje (AcDb3dPolyline con cota real, tipo "
-            "rasante/perfil) cada N metros y en los puntos donde la pendiente longitudinal "
-            "cambia de forma sensible (deteccion por ventana, no vertice a vertice, para no "
-            "confundir ruido de levantamiento con cambios reales). Cada perpendicular corta "
-            "contra las polilineas de una capa de bordes (p.ej. bordes de calzada) y aplica "
-            "una pendiente transversal constante descendente desde el eje hacia cada lado "
-            "(bombeo/peralte simple a dos aguas). Si algun extremo del eje no tiene borde "
-            "definido en esa zona, aproxima el ancho con el del punto valido mas cercano del "
-            "mismo lado. Crea 2 lineas (izq/der) por estacion en la capa destino."
+            "Genera lineas 3D perpendiculares a un eje (AcDb3dPolyline con cota real) cada "
+            "N metros y donde la pendiente longitudinal cambia mas de umbral_pendiente "
+            "(deteccion por ventana). Cada perpendicular corta contra las polilineas de "
+            "capa_bordes y aplica una pendiente transversal constante descendente desde el "
+            "eje. Si un extremo no tiene borde, usa el ancho del punto valido mas cercano "
+            "del mismo lado. Crea 2 lineas (izq/der) por estacion en capa_destino."
         ),
     )
     async def generar_perpendiculares(
@@ -159,7 +145,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                     n = math.hypot(dx, dy)
                     return (dx/n, dy/n) if n > 0 else (1.0, 0.0)
 
-                # deteccion de puntos notorios (cambio de pendiente longitudinal)
                 notorios_raw = []
                 for s in S:
                     if s < ventana_deteccion or s > L - ventana_deteccion:
@@ -235,7 +220,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                     else:
                         item.append("real")
 
-                # crear capa destino si no existe
                 try:
                     doc.Layers.Item(capa_destino)
                 except Exception:

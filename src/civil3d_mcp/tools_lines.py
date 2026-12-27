@@ -1,8 +1,3 @@
-"""
-tools_lines.py  -  Crear lineas y polilineas en AutoCAD/Civil 3D
-Usa SendCommand en lugar de ms.AddLine/AddLightWeightPolyline para evitar
-bloqueos COM con VARIANTs en el STA de AutoCAD.
-"""
 from __future__ import annotations
 import logging
 import time
@@ -18,13 +13,12 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="crear_linea",
         description=(
-            "Crea una linea 3D entre dos puntos. "
-            "Coordenadas en el SRC del dibujo (UTM o locales). "
-            "LECCION: el CLAYER previo puede no aplicarse y el objeto caer en capa 0 - "
-            "verificar tras crear y reasignar con cambiar_capa_objetos si hace falta. "
-            "LECCION: esta tool va por SendCommand y puede fallar sin devolver error - tras "
-            "ejecutarla, verificar el resultado real con leer_historial_comandos; si el registro "
-            "esta desactivado, pedir autorizacion para activar_historial_comandos (nunca activarlo sin avisar)."
+            "Crea una linea 3D entre dos puntos. Coordenadas en el SRC del dibujo (UTM o "
+            "locales). LECCION: el objeto puede caer en capa 0; verificar tras crear y "
+            "reasignar con cambiar_capa_objetos. Ruta: Wiki/paginas/civil3d-com-comandos.md. LECCION: va por SendCommand y puede fallar sin devolver "
+            "error; verificar el resultado con leer_historial_comandos (si el registro "
+            "esta desactivado, pedir autorizacion para activar_historial_comandos). Ruta: "
+            "Wiki/paginas/civil3d-com-comandos.md."
         ),
     )
     async def crear_linea(
@@ -35,7 +29,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
         try:
             def _run():
                 doc = client.active_doc
-                # Usar SendCommand para evitar bloqueo COM con VARIANT arrays
                 cmd = (
                     f"_CLAYER\n{capa}\n"
                     f"_LINE\n{x1},{y1},{z1}\n{x2},{y2},{z2}\n\n"
@@ -52,15 +45,12 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
         name="crear_polilinea",
         description=(
             "Crea una polilinea 2D a partir de una lista de puntos [x1,y1, x2,y2, ...]. "
-            "LECCION: esta tool es SOLO 2D (sin cota Z). Para polilineas 3D con cota real, "
-            "usar el comando _3DPOLY via ejecutar_lisp o script .scr (NO 3DPOL, ese comando "
-            "no existe en Civil 3D 2021 espanol - verificado en vivo 03/08/2026); alternativa: "
-            "civil3d-sacred (requiere Civil 3D 2023+, NO disponible en P101 que tiene 2021). "
-            "LECCION: el CLAYER previo puede no aplicarse y el objeto caer en capa 0 - "
-            "verificar tras crear y reasignar con cambiar_capa_objetos si hace falta. "
-            "LECCION: esta tool va por SendCommand y puede fallar sin devolver error - tras "
-            "ejecutarla, verificar el resultado real con leer_historial_comandos; si el registro "
-            "esta desactivado, pedir autorizacion para activar_historial_comandos (nunca activarlo sin avisar)."
+            "LECCION: solo 2D; para polilineas 3D con cota usar _3DPOLY (no 3DPOL) via "
+            "ejecutar_lisp o script .scr. Ruta: Wiki/paginas/civil3d-com-comandos.md. LECCION: el objeto puede caer en capa 0; verificar tras "
+            "crear y reasignar con cambiar_capa_objetos. Ruta: Wiki/paginas/civil3d-com-comandos.md. LECCION: va por SendCommand y puede fallar sin "
+            "devolver error; verificar el resultado con leer_historial_comandos (si el "
+            "registro esta desactivado, pedir autorizacion para "
+            "activar_historial_comandos). Ruta: Wiki/paginas/civil3d-com-comandos.md."
         ),
     )
     async def crear_polilinea(

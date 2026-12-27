@@ -1,6 +1,3 @@
-"""
-tools_surfaces.py  -  Herramientas para superficies TIN de Civil 3D
-"""
 from __future__ import annotations
 import logging
 from typing import Any, Callable
@@ -102,13 +99,9 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="definicion_superficie",
         description=(
-            "Lista los elementos que definen una superficie TIN: contornos (boundaries), "
-            "lineas de rotura (breaklines), curvas de nivel importadas, archivos DEM, "
-            "grupos de puntos y figuras/puntos de topografia (via Surface.DataDefinition). "
-            "NO PROBADA: nombres de sub-colecciones tomados del proyecto civil3d_github "
-            "(no oficiales, sin verificar contra la API COM real ni contra un dibujo con "
-            "superficie definida por varias fuentes); cada sub-coleccion falla de forma "
-            "independiente sin abortar el resto."
+            "Lista los elementos que definen una superficie TIN: contornos, lineas de "
+            "rotura, curvas de nivel, archivos DEM, grupos de puntos y figuras/puntos de "
+            "topografia. Cada sub-coleccion que falle no aborta el resto. NO PROBADA."
         ),
     )
     async def definicion_superficie(nombre_superficie: str) -> dict[str, Any]:
@@ -170,18 +163,12 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="verificar_superficie",
         description=(
-            "Deteccion basica de anomalias/picos en una superficie TIN: muestrea una "
-            "malla regular dentro de un bounding box (x_min,y_min,x_max,y_max) y, para "
-            "cada punto interior, compara su elevacion con el promedio de sus 4 vecinos "
-            "de malla (N/S/E/O); si la diferencia supera umbral_anomalia_m se marca como "
-            "posible anomalia (punto de topografia erroneo, breakline mal definida, etc). "
-            "No es un QC oficial de Civil 3D/sacred (que trabaja sobre los triangulos "
-            "reales de la TIN): es una heuristica de malla regular, pensada para detectar "
-            "picos/simas evidentes, no errores sutiles cerca de breaklines. "
-            "LECCION: tope duro de 900 puntos de malla (nx*ny) - la malla se muestrea una "
-            "sola vez y los vecinos se reutilizan de la misma malla (no hay llamadas COM "
-            "adicionales por comparacion), pero aun asi 900 llamadas a FindElevationAtXY "
-            "puede tardar segundos; ajusta resolucion_m al tamano real de la zona a revisar."
+            "Detecta picos/simas evidentes en una superficie TIN: muestrea una malla "
+            "regular en el bounding box indicado y marca los puntos cuya elevacion difiere "
+            "del promedio de sus 4 vecinos mas que umbral_anomalia_m. Heuristica de malla, "
+            "no detecta errores sutiles junto a lineas de rotura. LECCION: tope duro de "
+            "900 puntos de malla; ajustar resolucion_m al tamano de la zona. Ruta: "
+            "Wiki/paginas/civil3d-com-puntos-superficies.md."
         ),
     )
     async def verificar_superficie(
@@ -279,20 +266,11 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="crear_superficie",
         description=(
-            "Crea una superficie TIN nueva, opcionalmente con puntos COGO ya asignados "
-            "(via un grupo de puntos nuevo o uno ya existente). Geometria nueva en capa "
-            "'IA' por defecto (convencion del proyecto). "
-            "LECCION: `AeccXLand.AeccTinCreationData.<ver>` + `Surfaces.AddTinSurface` "
-            "confirmados en vivo (26/07/2026) - la libreria es `AeccXLand`, NO "
-            "`AeccXUiLand` (la del objeto Application/Document). Hay que rellenar TODAS "
-            "las propiedades del objeto de creacion (Name/BaseLayer/Layer/Style/"
-            "Description) antes de llamar Add, igual que con AeccTinVolumeCreationData. "
-            "LECCION: filtro_numeros usa `PointGroup.QueryBuilder.IncludeNumbers` "
-            "(ActiveX legacy, confirmado en vivo), formato Civil3D nativo: '10-18' o "
-            "'1,3,5-9'. estilo debe ser un Surface Style YA EXISTENTE en el dibujo; si se "
-            "omite se usa el primero disponible (`SurfaceStyles.Item(0)`), sin garantia "
-            "de cual sea visualmente. Pasar filtro_numeros Y grupo_puntos_existente a la "
-            "vez es un error (ambiguo)."
+            "Crea una superficie TIN nueva (capa 'IA' por defecto), opcionalmente con "
+            "puntos COGO via un grupo nuevo filtrado por numero (filtro_numeros: '10-18' o "
+            "'1,3,5-9') o un grupo existente. LECCION: estilo debe existir ya (si se omite "
+            "se usa el primero del dibujo); filtro_numeros y grupo_puntos_existente son "
+            "incompatibles. Ruta: Wiki/paginas/civil3d-com-puntos-superficies.md."
         ),
     )
     async def crear_superficie(

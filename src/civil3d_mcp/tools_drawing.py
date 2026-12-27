@@ -1,6 +1,3 @@
-"""
-tools_drawing.py  -  Informacion general del dibujo activo
-"""
 from __future__ import annotations
 import logging
 from typing import Any, Callable
@@ -14,7 +11,7 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
 
     @mcp.tool(
         name="info_dibujo",
-        description="Devuelve informacion basica del dibujo activo: nombre, ruta, unidades y version.",
+        description="Devuelve nombre, ruta y estado de modificacion del dibujo activo.",
     )
     async def info_dibujo() -> dict[str, Any]:
         try:
@@ -33,7 +30,11 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
 
     @mcp.tool(
         name="listar_capas",
-        description="Lista todas las capas del dibujo con su estado (activa, congelada, bloqueada).",
+        description=(
+            "Lista todas las capas del dibujo con su estado (activa, congelada, "
+            "bloqueada). LECCION: el campo 'activa' es LayerOn (capa encendida), no la "
+            "capa corriente. Ruta: Wiki/paginas/civil3d-com-comandos.md."
+        ),
     )
     async def listar_capas() -> dict[str, Any]:
         try:
@@ -56,12 +57,7 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="contar_objetos",
         description=(
-            "Cuenta los objetos en ModelSpace, opcionalmente filtrados por capa. "
-            "LECCION: itera todo ModelSpace en una sola llamada (con o sin filtro "
-            "de capa da igual, el filtro no reduce el numero de idas y vueltas "
-            "COM); envuelta con reintento automatico ante RPC_E_CALL_REJECTED "
-            "(contencion COM transitoria de Civil 3D, no un dialogo colgado -- "
-            "ver con_reintentos en client.py)."
+            "Cuenta los objetos en ModelSpace, opcionalmente filtrados por capa."
         ),
     )
     async def contar_objetos(capa: str = "") -> dict[str, Any]:
@@ -89,13 +85,9 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="listar_objetos",
         description=(
-            "Lista objetos de ModelSpace en una capa especifica (maximo 100). "
-            "LECCION: NO expone la geometria de vertices de polilineas - para obtener "
-            "coordenadas reales usar get_geometria_handles con los handles devueltos. "
-            "LECCION: itera todo ModelSpace en una sola llamada; envuelta con "
-            "reintento automatico ante RPC_E_CALL_REJECTED (contencion COM "
-            "transitoria de Civil 3D, no un dialogo colgado -- ver con_reintentos "
-            "en client.py)."
+            "Lista objetos de ModelSpace en una capa especifica (maximo 100). LECCION: no "
+            "devuelve los vertices de las polilineas; usar get_geometria_handles con los "
+            "handles devueltos. Ruta: Wiki/paginas/civil3d-mcp.md."
         ),
     )
     async def listar_objetos(capa: str) -> dict[str, Any]:

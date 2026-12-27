@@ -1,18 +1,3 @@
-"""
-tools_hidrologia_superficie.py  -  Analisis hidrologico basado en muestreo de una
-TIN Surface via COM (FindElevationAtXY).
-
-LECCION GENERAL DE ARQUITECTURA: en sacred (plugin .NET in-process) estas
-operaciones recorren la superficie en memoria sin coste de IPC. Aqui cada
-elevacion cuesta una llamada COM real (marshalling incluido). Un trazado de
-flujo o una delineacion de cuenca "ingenuos" (una llamada por celda de una
-malla fina) pueden disparar miles de llamadas COM y tardar minutos o colgar
-la sesion. Todas las tools de este modulo imponen topes duros de numero de
-muestras y fuerzan al llamante a elegir una resolucion de malla acorde al
-area de interes real (no al area total del proyecto). Esto es una limitacion
-de arquitectura real, no un descuido: si se necesita analisis de cuencas a
-resolucion fina sobre areas grandes, hace falta la via pythonnet/.NET.
-"""
 from __future__ import annotations
 import logging
 import math
@@ -74,14 +59,10 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="trazar_flujo",
         description=(
-            "Traza la linea de flujo de escorrentia superficial desde un punto, siguiendo "
-            "en cada paso la direccion de maxima pendiente descendente entre 8 vecinos "
-            "(algoritmo D8, estandar en analisis hidrologico GIS) hasta encontrar un "
-            "sumidero local o agotar max_pasos. "
-            "LECCION: cada paso cuesta hasta 8 llamadas COM a Surface.FindElevationAtXY "
-            "(una por vecino); max_pasos esta topado a 500 para evitar tiempos de espera "
-            "excesivos (500 pasos = hasta 4000 llamadas COM). Para trazados largos, sube "
-            "paso_m en vez de max_pasos."
+            "Traza la linea de flujo superficial desde un punto siguiendo la maxima "
+            "pendiente descendente entre 8 vecinos (D8) hasta un sumidero local o hasta "
+            "agotar max_pasos. LECCION: max_pasos esta topado a 500; para trazados largos "
+            "subir paso_m. Ruta: Wiki/paginas/civil3d-com-puntos-superficies.md."
         ),
     )
     async def trazar_flujo(
@@ -126,9 +107,8 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
             "radio_m) sobre una superficie, muestreando una malla cuadrada de paso "
             "resolucion_m y descartando los puntos fuera del circulo o fuera de la "
             "superficie. Util para localizar el punto de vertido/salida de una cuenca. "
-            "LECCION: tope duro de 2500 puntos de malla; si radio_m/resolucion_m lo supera "
-            "se devuelve error pidiendo subir resolucion_m o bajar radio_m, en vez de "
-            "ejecutar una malla enorme de llamadas COM sin avisar."
+            "LECCION: tope duro de 2500 puntos de malla; si se supera, subir resolucion_m "
+            "o bajar radio_m. Ruta: Wiki/paginas/civil3d-com-puntos-superficies.md."
         ),
     )
     async def punto_mas_bajo(
@@ -251,18 +231,12 @@ def register_cuenca(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> N
     @mcp.tool(
         name="delinear_cuenca",
         description=(
-            "Delineacion APROXIMADA de una cuenca vertiente a un punto de salida, por "
-            "fuerza bruta: para cada celda de una malla sobre un bounding box "
-            "(x_min,y_min,x_max,y_max) que TU debes acotar a la zona de interes real, "
-            "traza el descenso D8 (ver trazar_flujo) y considera la celda parte de la "
-            "cuenca si su traza termina a menos de tolerancia_llegada_m del punto de "
-            "salida. NO es el algoritmo de delineacion de cuencas de Civil 3D/sacred "
-            "(que opera sobre la TIN completa en memoria); es una aproximacion por "
-            "muestreo, sensible a resolucion_m y a la eleccion del bounding box. "
-            "LECCION: tope duro de 400 celdas de malla (cada celda dispara su propia "
-            "traza D8, de hasta max_pasos_por_traza*8 llamadas COM: el coste total puede "
-            "ser de varios miles de llamadas). Acota el bounding box a la cuenca "
-            "esperada, no al proyecto completo."
+            "Delineacion APROXIMADA de la cuenca vertiente a un punto de salida: para cada "
+            "celda de una malla sobre el bounding box indicado traza el descenso D8 y la "
+            "incluye si termina a menos de tolerancia_llegada_m de la salida. Resultado "
+            "sensible a resolucion_m y al bounding box. LECCION: tope duro de 400 celdas; "
+            "acotar el bounding box a la cuenca esperada. Ruta: "
+            "Wiki/paginas/civil3d-com-puntos-superficies.md."
         ),
     )
     async def delinear_cuenca(
@@ -314,10 +288,8 @@ def register_cuenca(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> N
     @mcp.tool(
         name="area_cuenca",
         description=(
-            "Igual que delinear_cuenca (mismo algoritmo, mismas limitaciones y mismo tope "
-            "de 400 celdas de malla) pero solo devuelve el resumen (area aproximada en m2 "
-            "y ha, numero de puntos contribuyentes) sin la lista completa de puntos - "
-            "usalo cuando solo necesites el area y quieras una respuesta mas ligera."
+            "Como delinear_cuenca (mismo algoritmo y limites), pero solo devuelve el area "
+            "aproximada (m2 y ha) y el numero de puntos contribuyentes."
         ),
     )
     async def area_cuenca(

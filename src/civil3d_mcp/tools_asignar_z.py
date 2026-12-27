@@ -1,7 +1,3 @@
-"""
-tools_asignar_z.py  -  Asigna cota Z a vertices de lineas/polilineas desde
-puntos COGO por coincidencia XY.
-"""
 from __future__ import annotations
 import logging
 from typing import Any, Callable
@@ -21,17 +17,26 @@ def _leer_puntos_cogo(client: Civil3DClient) -> list[dict]:
         raise Civil3DError(
             "No se pudo acceder a la coleccion de puntos COGO (Document.Points)."
         )
+    def _leer_punto(pt):
+        return {
+            "numero": pt.Number,
+            "este": float(pt.Easting),
+            "norte": float(pt.Northing),
+            "elevacion": float(pt.Elevation),
+        }
+
     puntos = []
-    for pt in puntos_col:
+    for i, pt in enumerate(puntos_col):
         try:
-            puntos.append({
-                "numero": pt.Number,
-                "este": float(pt.Easting),
-                "norte": float(pt.Northing),
-                "elevacion": float(pt.Elevation),
-            })
-        except Exception:
-            pass
+            # Reintenta solo ante RPC_E_CALL_REJECTED; un punto que sigue
+            # sin leerse NO se descarta en silencio: un punto perdido haria
+            # que los vertices cercanos queden sin cota sin avisar.
+            puntos.append(con_reintentos(lambda: _leer_punto(pt)))
+        except Exception as exc:
+            raise Civil3DError(
+                f"No se pudo leer el punto COGO en la posicion {i} de la "
+                f"coleccion ({exc}). Repetir la llamada."
+            )
     return puntos
 
 
@@ -54,33 +59,15 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="asignar_z_desde_cogo",
         description=(
-            "Asigna a cada vertice de linea/polilinea la cota Z del punto COGO cuya "
-            "posicion XY coincida dentro de una tolerancia. Recorre AcDbLine "
-            "(inicio/fin), AcDb3dPolyline (cada vertice) y AcDbPolyline 2D en las "
-            "capas indicadas. "
-            "LECCION: AcDbPolyline (LWPOLYLINE 2D) solo tiene una Elevation global "
-            "para toda la entidad, no Z por vertice -- por eso esta tool SIEMPRE "
-            "convierte primero cualquier AcDbPolyline de las capas indicadas a "
-            "AcDb3dPolyline (via ms.Add3DPoly, patron ya probado en "
-            "solidificar_viga), preservando su Elevation original como Z base antes "
-            "de aplicar las coincidencias; el handle cambia y se reporta el mapeo "
-            "original->nuevo en 'conversiones_2d_a_3d'. "
-            "Coincidencia: para cada vertice se busca el punto COGO mas cercano en "
-            "XY dentro de 'tolerancia' (por defecto 0.001 m); si no hay ninguno "
-            "dentro de tolerancia, el vertice se deja igual (no se pisa con 0 ni "
-            "con ningun otro valor). Por defecto (confirmar=False) NO modifica "
-            "nada -- solo devuelve el recuento de vertices que se asignarian, las "
-            "conversiones 2D->3D que se harian y la lista de entidades con "
-            "vertices sin coincidencia para revisar antes de aplicar; repetir con "
-            "confirmar=True para aplicar de verdad. PENDIENTE/RIESGO NO PROBADO: "
-            "la reasignacion de StartPoint/EndPoint (linea) y Coordinates "
-            "(polilinea 3D existente) via VARIANT COM directo sobre una entidad ya "
-            "creada no tiene precedente confirmado en este proyecto (tools_lines.py "
-            "evita VARIANTs en creacion por riesgo de bloqueo COM con SendCommand "
-            "en su lugar; ms.Add3DPoly para CREAR si esta probado en "
-            "solidificar_viga, pero eso es distinto de reescribir Coordinates de "
-            "un objeto existente). Verificar el resultado real con "
-            "get_geometria_handles tras cada aplicacion con confirmar=True."
+            "Asigna a cada vertice de AcDbLine, AcDb3dPolyline y AcDbPolyline de las capas "
+            "indicadas la Z del punto COGO mas cercano en XY dentro de 'tolerancia' (0.001 "
+            "m por defecto); sin coincidencia, el vertice no cambia. confirmar=False solo "
+            "previsualiza (recuentos, conversiones 2D->3D y entidades sin coincidencia); "
+            "confirmar=True aplica. LECCION: las polilineas 2D se convierten a 3D (el "
+            "handle cambia, ver conversiones_2d_a_3d); verificar con get_geometria_handles "
+            "tras confirmar=True. Ruta: Wiki/paginas/civil3d-com-puntos-superficies.md. "
+            "LECCION: si un punto COGO no se puede leer (tras reintentos) devuelve error "
+            "en vez de omitirlo; repetir la llamada. Ruta: Wiki/paginas/civil3d-com-conexion.md."
         ),
     )
     async def asignar_z_desde_cogo(
@@ -135,7 +122,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                 entidades_con_pendientes = []
                 pendientes_2d = []
 
-                # --- Paso 1: lineas y 3D polylines existentes ---
                 for obj in objetivos:
                     tipo = obj.ObjectName
                     if tipo == "AcDbPolyline":
@@ -205,7 +191,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                             except Exception as exc:
                                 log.warning(f"No se pudo escribir Coordinates {obj.Handle}: {exc}")
 
-                # --- Paso 2: polilineas 2D -> SIEMPRE se convierten a 3D ---
                 for obj in pendientes_2d:
                     handle_original = obj.Handle
                     try:

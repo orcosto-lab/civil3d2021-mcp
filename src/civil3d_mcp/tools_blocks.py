@@ -1,6 +1,3 @@
-"""
-tools_blocks.py  -  Herramientas para bloques en AutoCAD/Civil 3D
-"""
 from __future__ import annotations
 import logging
 from typing import Any, Callable
@@ -25,7 +22,7 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                 bloques = []
                 for bloque in doc.Blocks:
                     if bloque.Name.startswith("*"):
-                        continue  # Bloques internos (*Model_Space, *Paper_Space)
+                        continue
                     bloques.append({"nombre": bloque.Name, "num_objetos": bloque.Count})
                 return {"total": len(bloques), "bloques": bloques}
             return await run_com(_run)

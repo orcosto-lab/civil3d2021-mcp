@@ -1,16 +1,3 @@
-"""
-tools_cogo_calculo.py  -  Calculo COGO clasico (topografia), sin dependencia de Civil 3D.
-
-Todas las tools de este modulo son matematica pura (trigonometria de poligonales y
-curvas circulares); no necesitan el dibujo abierto ni tocan la API COM. Se mantienen
-en el mismo patron async+register(mcp, client, run_com) que el resto del proyecto por
-consistencia, aunque run_com aqui solo ejecuta calculo en el hilo COM compartido, no
-COM real.
-
-Convencion de acimut: grados sexagesimales, medidos en el sentido horario desde el
-Norte (0 = Norte, 90 = Este, 180 = Sur, 270 = Oeste) - convencion topografica estandar,
-NO la convencion matematica de AutoCAD (0 = Este, antihorario).
-"""
 from __future__ import annotations
 import logging
 import math
@@ -172,12 +159,8 @@ def register(mcp: FastMCP, client, run_com: Callable) -> None:
         name="resolver_curva",
         description=(
             "Resuelve una curva circular horizontal a partir de 2 de sus 5 elementos "
-            "conocidos: radio, delta_grados (angulo central), longitud (arco), tangente "
-            "o cuerda. Completa los 3 restantes. Formulas estandar de geometria de "
-            "curva circular (L=R*delta, T=R*tan(delta/2), C=2*R*sin(delta/2)); las "
-            "combinaciones longitud+tangente y longitud+cuerda no tienen solucion "
-            "algebraica cerrada y se resuelven por biseccion numerica. "
-            "Calculo puro, no requiere Civil 3D abierto."
+            "(radio, delta_grados, longitud de arco, tangente, cuerda) y calcula los 3 "
+            "restantes. Calculo puro, no requiere Civil 3D abierto."
         ),
     )
     async def resolver_curva(
@@ -265,19 +248,16 @@ def _radio_delta_desde_dos(
     if d is not None and cuerda is not None:
         return cuerda / (2 * math.sin(d / 2)), d
     if tangente is not None and cuerda is not None:
-        # tangente/cuerda = tan(d/2) / (2*sin(d/2)) = 1 / (2*cos(d/2))
         cociente = cuerda / (2 * tangente)
         if not -1 <= cociente <= 1:
             raise ValueError("Combinacion tangente+cuerda geometricamente imposible.")
         d = 2 * math.acos(cociente)
         return tangente / math.tan(d / 2), d
     if longitud is not None and tangente is not None:
-        # tan(d/2) - tangente*d/longitud = 0, raiz en (0, pi)
         f = lambda dd: math.tan(dd / 2) - tangente * dd / longitud
         d = _biseccion(f, 1e-6, math.pi - 1e-6)
         return longitud / d, d
     if longitud is not None and cuerda is not None:
-        # sin(d/2) - cuerda*d/(2*longitud) = 0, raiz en (0, pi)
         f = lambda dd: math.sin(dd / 2) - cuerda * dd / (2 * longitud)
         d = _biseccion(f, 1e-6, math.pi - 1e-6)
         return longitud / d, d

@@ -1,114 +1,3 @@
-"""
-tools_fotorreferencia.py  -  Insercion de ortofoto georreferenciada en el dibujo activo
-
-Toma la extension real de los objetos del dibujo (EXTMIN/EXTMAX + margen), descarga
-la ortofoto correspondiente del servicio WMS publico del IGN (PNOA, EPSG:25830),
-aplica un realce de nitidez (unsharp mask, Pillow) y la inserta en la capa
-"99 Ortofotos" via AddRaster - metodo COM nativo del objeto ModelSpace, sin
-SendCommand (mismo patron que zoom_extension/zoom en tools_view.py).
-
-Verificado por prueba directa antes de implementar (22/07/2026, sesion Prosperidad):
-- AddRaster(ruta, punto_insercion, escala, rotacion) crea un AcadRasterImage real.
-- El PNG que devuelve el WMS del IGN no trae metadatos DPI -> AddRaster calcula un
-  tamano base sin resolucion conocida, y "escala" es directamente el ANCHO final en
-  unidades de dibujo (metros, dibujo en EPSG:25830). El ALTO se deriva solo de escala
-  respetando el aspect ratio real en pixeles de la imagen (confirmado con una imagen
-  NO cuadrada 800x400px / 200x100m: escala=200 -> ImageWidth=200.0, ImageHeight=100.0,
-  sin distorsion). Punto de insercion = esquina inferior izquierda (confirmado via
-  GetBoundingBox).
-- Probado insertando y borrando, sin dejar rastro, antes de tocar ningun
-  dibujo real.
-
-Diseno extensible a otras fuentes: _descargar_imagen(bbox, fuente) es el unico punto
-que conoce la fuente concreta (hoy solo "pnoa"); anadir un proveedor nuevo es anadir
-una rama ahi (y su propia funcion _descargar_imagen_<fuente>), sin tocar el resto.
-
-Estado tools_fotorreferencia.py / fotorreferencia: ✅ OK, confirmado
-24/07/2026.
-
---- foto_mejorada (anadida 24/07/2026) ---
-
-Segunda herramienta del mismo modulo: inserta una version de la ortofoto mejorada
-FUERA del servidor (hoy: subida por el usuario a un editor de imagen tipo ChatGPT; manana
-podria ser cualquier otro), en la misma posicion real que la ortofoto original ya
-insertada por `fotorreferencia`, en una capa separada ("98 Mejorada" por defecto)
-para poder comparar ambas superpuestas sin perder ninguna.
-
-Diseno (decisiones de diseno, sesion 24/07/2026):
-- La imagen original SIEMPRE se conserva en su capa; nunca se borra ni se sustituye.
-  Si no esta presente cuando se llama a `foto_mejorada`, se regenera automaticamente
-  llamando a la logica de `fotorreferencia` desde cero (misma capa "99 Ortofotos").
-- Georreferencia de la imagen mejorada = la del raster original YA INSERTADO en el
-  dibujo (capa_referencia), leida directamente de la entidad (GetBoundingBox +
-  ImageWidth) - NO se reconstruye desde EXTMIN/EXTMAX. Mas robusto: no depende de
-  que la geometria del dibujo no haya cambiado (ver seccion 17.1 del wiki para el
-  procedimiento manual usado antes de tener esta tool, cuando el raster original
-  ya no estaba en el dibujo).
-- Verificacion antes de insertar (para no meter una imagen equivocada o distorsionada):
-  se compara el aspect ratio en pixeles de la imagen mejorada contra el de la imagen
-  original (leido de las propiedades .Width/.Height del raster original, sin necesidad
-  de localizar ni reabrir el PNG original en disco - la entidad COM ya lo sabe).
-  Tolerancia por defecto 2% (decidida por diseno); si se supera, NO se inserta y se
-  devuelve el detalle para que el usuario decida.
-- Si hay mas de una imagen en capa_referencia (dibujos grandes con varias teselas),
-  la herramienta NO intenta adivinar cual es la correspondiente: devuelve la lista de
-  candidatos (handle, tamano) y pide que se repita la llamada con handle_referencia.
-
-Estado foto_mejorada: ⏳ recien creada, pendiente de probar en un dibujo real y de
-confirmacion del usuario (no marcar como OK en TOOLS.md hasta entonces). Pendiente en
-particular: verificar en la practica el mensaje de error cuando hay >1 candidato, y
-el flujo de regeneracion automatica cuando no hay ninguna imagen todavia.
-
---- mejorar_ortofoto_local (anadida 28/07/2026) ---
-
-Tercera herramienta del modulo: genera la version "mejorada" que antes producia el usuario
-subiendo el PNG a ChatGPT a mano. Sustituye ese paso por un pipeline 100% local:
-RealESRGAN (ejecutable portable `realesrgan-ncnn-vulkan.exe`, sin Python/CUDA, en
-`Filtros/realesrgan/` dentro del propio proyecto) + reduccion Pillow (LANCZOS).
-
-Decision de arquitectura (sesion 28/07/2026): tool separada de `foto_mejorada`, no
-fusionada. `mejorar_ortofoto_local` solo genera el PNG en disco y no toca el dibujo;
-`foto_mejorada` sigue siendo la unica que inserta, exactamente igual que antes (su
-`ruta_imagen_mejorada` ahora puede venir de esta tool en vez de una subida manual).
-Cero riesgo sobre `foto_mejorada`, que ya esta confirmada en produccion.
-
-Por que este pipeline y no otras alternativas evaluadas antes (ver tambien wiki):
-- API de ChatGPT/OpenAI (gpt-image-1): descartada por coste real por imagen
-  y por requerir verificacion de organizacion con ID - no compensa para uso ocasional.
-- RealESRGAN "a secas" (solo upscale x4, sin reducir): peso disparado (~3 MB para una
-  tesela de 434x265px que en original pesa ~260 KB) - descartado
-  explicitamente por el peso del archivo.
-- RealESRGAN + reduccion Lanczos (el elegido): el escalado x4 sintetiza detalle de
-  alta frecuencia (superresolucion real, no solo nitidez); la reduccion posterior lo
-  funde con la imagen en vez de perderlo - mas nitido que un sharpen directo al tamano
-  original, sin el peso del x4 completo. 100% local, sin coste, sin cuenta ni
-  verificacion de terceros.
-
-Nota importante de honestidad tecnica (aplicable igual que el modelo de ChatGPT): el
-escalado sigue siendo generativo (el modelo sintetiza plausible, no mide realidad) -
-igual que la version manual de ChatGPT que el usuario ya daba por buena. Aceptable aqui
-porque el resultado es SIEMPRE una capa de comparacion visual ("98 Mejorada"), nunca
-sustituye a la ortofoto original que sigue intacta en "99 Ortofotos".
-
-Modelos de RealESRGAN: el propio release oficial de `Real-ESRGAN-ncnn-vulkan` NO trae
-la carpeta `models/` en NINGUNA de sus versiones (bug conocido, ver issue #29 del
-repo, sin resolver). Los modelos de este proyecto se sacaron de un release del OTRO
-repo (`xinntao/Real-ESRGAN`, tag v0.2.5.0, asset "-ubuntu.zip" pese a ser Windows: la
-carpeta `models/` son solo datos `.bin`/`.param`, no binarios de plataforma). Modelo
-usado: `realesrgan-x4plus` (fotografia real general; NO `x4plus-anime` ni
-`animevideov3`, pensados para dibujos/video).
-
-Prueba de pipeline hecha ANTES de escribir la tool (26/07/2026,
-`_ortofoto_01.png` 434x265px/261 KB, via Desktop Commander sobre la maquina real -
-GPU detectada: NVIDIA GeForce RTX 3050 Laptop): upscale x4 -> 1736x1060/2.97 MB;
-reduccion Lanczos a 2x el original -> 868x530/831 KB. **Aprobada
-("perfecta")** tras comparar tambien contra el x4 sin reducir (`_ortofoto_04.png`).
-escala_final por defecto = 2.0 (el resultado final mide 2x el original en cada eje).
-
-Estado mejorar_ortofoto_local: ⏳ pipeline ya validado manualmente, pero la TOOL en si
-(wrapper MCP) recien escrita - pendiente de reinicio de Claude Desktop y de que el usuario
-la pruebe llamandola de verdad antes de marcarla OK en TOOLS.md.
-"""
 from __future__ import annotations
 import asyncio
 import io
@@ -129,34 +18,27 @@ from .client import Civil3DClient
 
 log = logging.getLogger("civil3d_mcp.tools.fotorreferencia")
 
-# --- Config fuente PNOA (IGN, servicio publico, sin autenticacion) ---
 PNOA_WMS_URL = "https://www.ign.es/wms-inspire/pnoa-ma"
 PNOA_LAYER = "OI.OrthoimageCoverage"
-PNOA_RESOLUCION_M = 0.25  # m/pixel nativo de la ortofoto PNOA maxima actualidad
-PNOA_MAX_PX = 4096  # MaxWidth/MaxHeight declarados por el servicio (GetCapabilities)
+PNOA_RESOLUCION_M = 0.25
+PNOA_MAX_PX = 4096
 
 CAPA_ORTOFOTOS = "99 Ortofotos"
 CAPA_MEJORADA = "98 Mejorada"
 
-# Parametros del realce de nitidez (Pillow UnsharpMask, estilo "Photoshop"):
-# no anade resolucion real, solo refuerza contraste en bordes ya presentes.
 REALCE_RADIUS = 2
 REALCE_PERCENT = 150
 REALCE_THRESHOLD = 2
 
-# Tolerancia por defecto para el chequeo de aspect ratio en foto_mejorada.
 TOLERANCIA_ASPECTO_DEFECTO = 0.02
 
-# --- Config mejorar_ortofoto_local (RealESRGAN portable + reduccion Lanczos) ---
-# Ruta relativa al propio modulo (portable entre maquinas, ver 00_NOTAS_PROYECTO.md
-# seccion de config por PC - no depende de que la letra de unidad sea igual en todas).
 FILTROS_DIR = Path(__file__).resolve().parent.parent.parent / "Filtros"
 REALESRGAN_EXE = FILTROS_DIR / "realesrgan" / "realesrgan-ncnn-vulkan.exe"
 REALESRGAN_MODELS = FILTROS_DIR / "realesrgan" / "models"
 
-MODELO_REALESRGAN_DEFECTO = "realesrgan-x4plus"  # fotografia real; NO usar los de anime/video
-ESCALA_UPSCALE_NATIVA = 4  # factor fijo del modelo x4plus, no configurable
-ESCALA_FINAL_DEFECTO = 2.0  # resultado final = 2x el tamano ORIGINAL (aprobado)
+MODELO_REALESRGAN_DEFECTO = "realesrgan-x4plus"
+ESCALA_UPSCALE_NATIVA = 4
+ESCALA_FINAL_DEFECTO = 2.0
 TIMEOUT_REALESRGAN_S = 300
 
 
@@ -241,7 +123,7 @@ def _generar_fotorreferencia(doc, margen_m: float, fuente: str) -> dict[str, Any
     try:
         doc.Application.ZoomExtents()
     except Exception:
-        pass  # no critico, solo intenta refrescar EXTMIN/EXTMAX
+        pass
 
     extmin = list(doc.GetVariable("EXTMIN"))
     extmax = list(doc.GetVariable("EXTMAX"))
@@ -256,7 +138,7 @@ def _generar_fotorreferencia(doc, margen_m: float, fuente: str) -> dict[str, Any
             )
         }
 
-    max_lado_m = PNOA_MAX_PX * PNOA_RESOLUCION_M  # 1024 m
+    max_lado_m = PNOA_MAX_PX * PNOA_RESOLUCION_M
     teselas = _dividir_en_teselas(minx, miny, maxx, maxy, max_lado_m)
 
     capa_existe = any(c.Name.lower() == CAPA_ORTOFOTOS.lower() for c in doc.Layers)
@@ -292,9 +174,9 @@ def _generar_fotorreferencia(doc, margen_m: float, fuente: str) -> dict[str, Any
             insertadas.append({"tesela": idx + 1, "error": str(e)})
 
     try:
-        doc.Regen(1)  # acAllViewports; intento de forzar refresco de paletas (ver wiki seccion 18)
+        doc.Regen(1)
     except Exception:
-        pass  # no critico
+        pass
 
     return {
         "success": True,
@@ -432,22 +314,12 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="fotorreferencia",
         description=(
-            "Inserta ortofoto georreferenciada (PNOA por defecto) en el dibujo activo, "
-            "cubriendo la extension real de sus objetos (EXTMIN/EXTMAX + margen_m). Si "
-            "la extension supera el limite de una tesela WMS (1024x1024 m a 25 cm/px), "
-            "la trocea en varias imagenes contiguas, cada una insertada por separado. "
-            "Aplica SIEMPRE un realce de nitidez (unsharp mask, Pillow): esto NO anade "
-            "resolucion real, solo refuerza el contraste de bordes ya presentes en los "
-            "pixeles originales - no usar el resultado como fuente de medicion o trazado "
-            "de detalle fino. Crea la capa '99 Ortofotos' si no existe e inserta ahi cada "
-            "tesela via AddRaster (metodo COM nativo del ModelSpace, sin SendCommand - "
-            "verificado: la escala pasada a AddRaster es el ancho final en metros, el "
-            "alto se deriva solo del aspect ratio real en pixeles, sin distorsion; punto "
-            "de insercion = esquina inferior izquierda). Los PNG generados se guardan "
-            "junto al DWG activo, nombrados '<nombre_dwg>_ortofoto_NN.png'. Diseno "
-            "extensible: parametro fuente admite anadir proveedores nuevos en el futuro "
-            "(hoy solo 'pnoa'). Ver tambien 'foto_mejorada' para insertar versiones "
-            "mejoradas externamente de estas mismas imagenes."
+            "Inserta una ortofoto georreferenciada (PNOA por defecto) que cubre la "
+            "extension de los objetos del dibujo mas margen_m, en la capa '99 Ortofotos' "
+            "(se crea si no existe). Si supera una tesela WMS (1024x1024 m a 25 cm/px) la "
+            "divide en varias imagenes. Aplica un realce de nitidez que no anade "
+            "resolucion real: no usar para medicion ni trazado fino. Guarda los PNG junto "
+            "al DWG como '<nombre_dwg>_ortofoto_NN.png'."
         ),
     )
     async def fotorreferencia(margen_m: float = 20.0, fuente: str = "pnoa") -> dict[str, Any]:
@@ -463,24 +335,12 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="foto_mejorada",
         description=(
-            "Inserta en el dibujo activo una version MEJORADA EXTERNAMENTE (p.ej. subida "
-            "por el usuario a ChatGPT u otra IA para aumentar resolucion/nitidez) de una "
-            "ortofoto ya generada por 'fotorreferencia', en la MISMA posicion real que la "
-            "original, en una capa separada (capa_destino, '98 Mejorada' por defecto) para "
-            "poder comparar ambas superpuestas. La imagen original NUNCA se borra ni se "
-            "sustituye. Georreferencia = la del raster original ya insertado en "
-            "capa_referencia ('99 Ortofotos' por defecto), leida directamente de la entidad "
-            "(GetBoundingBox + ImageWidth) - no se recalcula desde EXTMIN/EXTMAX, asi no "
-            "depende de que el dibujo no haya cambiado desde que se genero. Si no hay "
-            "ninguna imagen en capa_referencia, la regenera automaticamente llamando a la "
-            "logica de 'fotorreferencia' (con margen_m/fuente indicados) antes de insertar "
-            "la mejorada. Si hay MAS DE UNA imagen en capa_referencia (dibujos con varias "
-            "teselas), no adivina cual es la correspondiente: devuelve la lista de "
-            "candidatos (handle, tamano) y pide repetir la llamada indicando "
-            "handle_referencia. Antes de insertar compara el aspect ratio en pixeles de la "
-            "imagen mejorada contra el de la original (tolerancia_aspecto, 2% por defecto) "
-            "para evitar insertar una imagen de otra zona o con relacion de aspecto "
-            "alterada (recorte/relleno del editor externo); si se supera la tolerancia, NO "
+            "Inserta una version mejorada externamente de una ortofoto de fotorreferencia "
+            "en la misma posicion, en capa_destino ('98 Mejorada' por defecto); la "
+            "original no se toca. La posicion se lee del raster original en "
+            "capa_referencia ('99 Ortofotos'); si no hay ninguno, lo regenera. Si hay "
+            "varios, devuelve los candidatos y hay que repetir con handle_referencia. Si "
+            "el aspect ratio difiere del original mas que tolerancia_aspecto (2%), no "
             "inserta y devuelve el detalle."
         ),
     )
@@ -599,9 +459,9 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                 raster_nuevo.Layer = capa_destino
 
                 try:
-                    doc.Regen(1)  # acAllViewports; intento de forzar refresco de paletas (ver wiki seccion 18)
+                    doc.Regen(1)
                 except Exception:
-                    pass  # no critico
+                    pass
 
                 return {
                     "success": True,
@@ -622,21 +482,10 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="mejorar_ortofoto_local",
         description=(
-            "Genera una version MEJORADA 100% LOCAL (sin subir nada a ningun servicio "
-            "externo, sin coste, sin cuenta de terceros) de una imagen ya generada por "
-            "'fotorreferencia'. Pipeline: RealESRGAN (ejecutable portable "
-            "'realesrgan-ncnn-vulkan.exe', sin Python/CUDA, en Filtros/realesrgan/ dentro "
-            "del proyecto; modelo 'realesrgan-x4plus' por defecto) hace un upscale x4 "
-            "fijo, y despues Pillow (LANCZOS) reduce el resultado a 'escala_final' veces "
-            "el tamano ORIGINAL (por defecto 2x). Esa reduccion es la que aporta la "
-            "mejora de nitidez visible sin disparar el peso del archivo (aprox. 800 KB "
-            "para una tesela tipica de 434x265px, frente a varios MB si se dejara el x4 "
-            "completo sin reducir). Guarda el PNG junto al original (o en ruta_salida si "
-            "se indica) y NO toca el dibujo de Civil 3D - la ruta devuelta se pasa tal "
-            "cual a 'foto_mejorada' para insertarla, exactamente igual que si viniera de "
-            "una mejora manual externa. Pipeline aprobado tras prueba "
-            "comparativa (ver detalle en el modulo y en la wiki); escala_final no puede "
-            "superar 4 (el modelo x4plus no produce mas resolucion real que esa)."
+            "Genera en local una version mejorada de una imagen de fotorreferencia "
+            "(RealESRGAN x4 y reduccion a escala_final veces el tamano original; 2 por "
+            "defecto, maximo 4). Guarda el PNG junto al original (o en ruta_salida) sin "
+            "tocar el dibujo; pasar la ruta devuelta a foto_mejorada. NO PROBADA."
         ),
     )
     async def mejorar_ortofoto_local(

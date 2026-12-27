@@ -1,7 +1,3 @@
-"""
-tools_taludes.py  -  Geometria de taludes (catch-point / punto de encuentro
-talud-terreno) sobre una TIN Surface via COM.
-"""
 from __future__ import annotations
 import logging
 import math
@@ -32,17 +28,11 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
         name="calcular_geometria_talud",
         description=(
             "Calcula el punto de encuentro (catch point) entre un talud de pendiente "
-            "constante y el terreno natural (superficie TIN), partiendo de un punto "
-            "conocido (borde de plataforma/subrasante) y proyectando en una direccion "
-            "(acimut) con una relacion horizontal:vertical dada. "
-            "LECCION: no existe formula cerrada para esto (el terreno no es un plano), "
-            "asi que se resuelve marchando a pasos de paso_busqueda_m a lo largo del "
-            "acimut hasta detectar un cambio de signo entre la cota del talud y la cota "
-            "del terreno (Surface.FindElevationAtXY), y luego se afina por biseccion. "
-            "Tope duro de 500 pasos de marcha (cada paso es 1 llamada COM); si no "
-            "encuentra corte devuelve error en vez de seguir buscando indefinidamente. "
-            "acimut_grados sigue la convencion COGO del proyecto: grados desde el norte, "
-            "sentido horario (0=norte, 90=este)."
+            "constante y una superficie TIN, desde un punto conocido y en la direccion "
+            "acimut_grados (desde el norte, sentido horario) con la relacion H:V dada. Si "
+            "no encuentra corte, devuelve error. LECCION: tope duro de 500 pasos de "
+            "marcha; para distancias largas subir paso_busqueda_m. Ruta: "
+            "Wiki/paginas/civil3d-com-puntos-superficies.md."
         ),
     )
     async def calcular_geometria_talud(

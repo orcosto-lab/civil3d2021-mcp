@@ -1,13 +1,3 @@
-"""
-tools_cotas.py  -  Anotacion de cotas de nivel sobre bloques de seccion generados
-
-Flujo validado (03/07/2026):
-Un bloque generado desde un plano de seccion (AcDbSection) esta a escala 1:1 y
-su Y local es la altura sobre la Elevation del plano de seccion, por lo que
-cota_real = Y_local + Elevation. Los puntos a acotar son las intersecciones
-del plano vertical de corte con las aristas 3D del modelo (lineas y
-polilineas 3D de las capas del modelo).
-"""
 from __future__ import annotations
 import logging
 import math
@@ -127,24 +117,16 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="acotar_seccion",
         description=(
-            "Acota con MLeaders de nivel (elevacion Z real) un bloque de seccion "
-            "generado desde un plano de seccion (AcDbSection). Calcula las "
-            "intersecciones del plano vertical de corte con las aristas 3D del "
-            "modelo (lineas y polilineas 3D de capas_modelo), deduce la "
-            "transformacion al bloque 2D (cota = Y_local + Elevation del plano, "
-            "calibrando el eje X automaticamente, incluidas vistas especulares "
-            "con XScale=-1), y crea un MLeader por punto con la cota real. "
-            "Requiere que el bloque este insertado sin rotacion y a escala "
-            "unitaria (+-1). Si no se pasan vertices_seccion (la lectura COM "
-            "externa de Section.Vertices falla con 'Violacion de bloqueo'), la "
-            "linea de corte se deduce del bounding box de la seccion probando "
-            "ambas diagonales y validando contra la geometria del bloque; solo "
-            "valido para secciones rectas de 2 vertices. Aborta sin crear nada "
-            "si menos del 80%% de los puntos casan con vertices del bloque. "
-            "LECCION: las cotas se crean en amarillo (ACI 2) sobre capa_destino "
-            "(IA por defecto); un casado alto NO garantiza que el cluster este "
-            "completo -- reconstruir el grafo de lineas+splines del bloque y "
-            "cruzarlo contra lo ya acotado antes de darlo por cerrado."
+            "Acota con MLeaders de nivel (Z real) un bloque de seccion generado desde un "
+            "AcDbSection: interseca el plano de corte con las lineas y polilineas 3D de "
+            "capas_modelo y crea un MLeader por punto (admite vistas especulares). "
+            "Requiere el bloque sin rotacion y a escala +-1. Sin vertices_seccion, solo "
+            "vale para secciones rectas de 2 vertices. No detecta AcDbSpline del bloque ni "
+            "superficies del modelo. Aborta sin crear nada si menos del 80% de los puntos "
+            "casan con vertices del bloque. LECCION: las cotas salen en amarillo (ACI 2) "
+            "en capa_destino; un casado alto no garantiza que el cluster este completo: "
+            "cruzar contra lo ya acotado antes de darlo por cerrado. Ruta: "
+            "Wiki/paginas/civil3d-com-secciones-solidos.md."
         ),
     )
     async def acotar_seccion(
@@ -198,7 +180,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                 if not vtx:
                     raise Civil3DError("La definicion del bloque no tiene lineas.")
 
-                # --- candidatos de linea de corte ---
                 if vertices_seccion:
                     if len(vertices_seccion) != 4:
                         raise Civil3DError("vertices_seccion debe ser [x1,y1,x2,y2].")
@@ -208,11 +189,10 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                     mn, mx = sec.GetBoundingBox()
                     mn, mx = list(mn), list(mx)
                     candidatos = [
-                        ((mn[0], mn[1]), (mx[0], mx[1])),  # diagonal 1
-                        ((mn[0], mx[1]), (mx[0], mn[1])),  # diagonal 2
+                        ((mn[0], mn[1]), (mx[0], mx[1])),
+                        ((mn[0], mx[1]), (mx[0], mn[1])),
                     ]
 
-                # --- elegir candidato por casado con el bloque ---
                 mejor = None
                 for seg in candidatos:
                     dedup, L = _intersecciones_dedup(seg, aristas, tolerancia)
@@ -237,13 +217,11 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                         "(<80%). No se crea nada. Probar con vertices_seccion "
                         "explicitos o revisar el emparejamiento seccion-bloque.")
 
-                # --- capa destino ---
                 existia = any(l.Name == capa_destino for l in doc.Layers)
                 capa = doc.Layers.Add(capa_destino)
                 if not existia:
-                    capa.Color = 4  # cian, convencion de propuestas IA
+                    capa.Color = 4
 
-                # --- crear MLeaders ---
                 ins = list(ref.InsertionPoint)
                 sx = ref.XScaleFactor
                 dedup = mejor["dedup"]
@@ -262,10 +240,9 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                         pythoncom.VT_ARRAY | pythoncom.VT_R8,
                         [wx, wy, wz, wx, wy + up * longitud_directriz, wz])
                     ret = ms.AddMLeader(pts, 0)
-                    # pywin32 devuelve (objeto, indice) por el out-param
                     ml = ret[0] if isinstance(ret, tuple) else ret
                     try:
-                        ml.ContentType = 2  # acMTextContent
+                        ml.ContentType = 2
                     except Exception:
                         pass
                     ml.TextString = f"{z:.{decimales}f}"
@@ -275,7 +252,7 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                         pass
                     ml.Layer = capa_destino
                     try:
-                        ml.Color = 2  # amarillo ACI, convencion de cotas (independiente de la capa)
+                        ml.Color = 2
                     except Exception:
                         pass
                     cotas.append({"handle": ml.Handle,
@@ -302,31 +279,12 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="acotar_solidos_seccion",
         description=(
-            "Acota con MLeaders de nivel (top y bottom reales) los solidos 3D "
-            "(AcDb3dSolid, p.ej. vigas) que corta un tramo de seccion, usando "
-            "Acad3DSolid.SectionSolid sobre cada solido de capa_solidos en vez de "
-            "intersectar wireframe o mallas. La posicion local_x de cada solido "
-            "es la distancia real a lo largo de vertices_seccion (offset=0, "
-            "dir=1), leida del bounding box de la region resultante de "
-            "SectionSolid; luego se calibra dir/offset casando esas alturas "
-            "(top/bottom) contra los vertices 2D de la definicion del bloque, "
-            "igual criterio que acotar_seccion -- el punto de insercion del "
-            "bloque NO tiene por que coincidir con local_x=0. Como SectionSolid "
-            "usa un plano infinito, cada solido se descarta si su distancia "
-            "proyectada cae fuera de [0, longitud_del_tramo] (con un margen de "
-            "tolerancia) -- asi los solidos de un tramo vecino con la misma "
-            "orientacion de corte no se cuelan. Requiere el bloque de seccion "
-            "sin rotacion y a escala unitaria (+-1), igual que acotar_seccion. "
-            "A diferencia de acotar_seccion, vertices_seccion es obligatorio "
-            "aqui: la deduccion automatica por bounding box del AcDbSection no "
-            "es fiable para segmentos cortos o con solapes, y el coste de una "
-            "cota mal emplazada en un elemento estructural (viga) es alto. "
-            "Aborta sin crear nada si menos del 80%% de los puntos casan con "
-            "vertices del bloque. LECCION: las cotas se crean en amarillo (ACI 2) "
-            "sobre capa_destino (IA por defecto); corregido 19/08/2026 tras "
-            "detectar cotas desplazadas -- version previa "
-            "usaba insercion_bloque + local_x sin calibrar, valido solo si el "
-            "bloque no tiene margen interno antes de la geometria del corte."
+            "Acota con MLeaders de nivel (top y bottom reales) los AcDb3dSolid (p.ej. "
+            "vigas) que corta un tramo de seccion. Descarta los solidos cuya proyeccion "
+            "cae fuera del tramo. Requiere el bloque de seccion sin rotacion y a escala "
+            "+-1, y vertices_seccion (obligatorio). Aborta sin crear nada si menos del 80% "
+            "de los puntos casan con vertices del bloque. LECCION: las cotas salen en "
+            "amarillo (ACI 2) en capa_destino. Ruta: Wiki/paginas/civil3d-com-secciones-solidos.md."
         ),
     )
     async def acotar_solidos_seccion(
@@ -400,7 +358,6 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                 p3 = win32com.client.VARIANT(
                     pythoncom.VT_ARRAY | pythoncom.VT_R8, [bx, by, zmin_plano])
 
-                # --- pasada 1: recoger (d, top, bottom) de cada solido sin crear nada ---
                 crudos = []
                 for solido in solidos:
                     try:
@@ -419,18 +376,13 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                     d = ((cx - ax) * dx + (cy - ay) * dy) / (L * L) * L
                     region.Delete()
                     if d < -tolerancia_rango or d > L + tolerancia_rango:
-                        continue  # pertenece a un tramo vecino con la misma orientacion
+                        continue
                     crudos.append({"solido": solido, "d": d, "top": mx[2], "bottom": mn[2]})
                 if not crudos:
                     raise Civil3DError(
                         "Ningun solido cae dentro de [0, longitud_del_tramo]. "
                         "Revisar vertices_seccion o capa_solidos.")
 
-                # --- calibracion local_x -> bloque (mismo criterio que acotar_seccion) ---
-                # LECCION: el punto de insercion del bloque no tiene por que
-                # coincidir con local_x=0 de vertices_seccion (puede haber margen
-                # interno). Se casa dir/offset por altura (top/bottom) contra los
-                # vertices 2D de la definicion del bloque, no se asume offset=0.
                 vtx = _vertices_bloque(doc, ref.EffectiveName)
                 if not vtx:
                     raise Civil3DError("La definicion del bloque no tiene lineas.")
@@ -479,7 +431,7 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
                             pass
                         ml.Layer = capa_destino
                         try:
-                            ml.Color = 2  # amarillo ACI, convencion de cotas
+                            ml.Color = 2
                         except Exception:
                             pass
                         cotas.append({"handle": ml.Handle, "solido": c["solido"].Handle,
@@ -506,20 +458,12 @@ def register(mcp: FastMCP, client: Civil3DClient, run_com: Callable) -> None:
     @mcp.tool(
         name="detectar_seccion",
         description=(
-            "Dada una capa de seccion (p.ej. '09 Seccion'), localiza en ella el/los "
-            "AcDbSection y AcDbBlockReference generados y propone capas_modelo "
-            "candidatas para acotar_seccion/acotar_solidos_seccion: capas de "
-            "ModelSpace (distintas de capa_seccion) que contienen AcDbLine o "
-            "AcDb3dPolyline, con su recuento, ordenadas de mas a menos lineas. "
-            "Una sola pasada por ModelSpace en vez de listar_capas + "
-            "listar_objetos capa a capa. Si encuentra exactamente 1 AcDbSection y "
-            "1 AcDbBlockReference en la capa, los devuelve tambien como "
-            "handle_seccion/handle_bloque listos para pasar directos; si hay mas "
-            "de uno de cualquiera (varios tramos en la misma capa), NO empareja "
-            "por su cuenta -- devuelve las listas completas en 'secciones'/"
-            "'bloques' para que se elijan a mano. No decide capas_modelo por si "
-            "sola, son solo candidatas: la eleccion final (y el criterio de que "
-            "capas representan el modelo real) la hace quien acota."
+            "Dada una capa de seccion, localiza sus AcDbSection y AcDbBlockReference y "
+            "propone capas_modelo candidatas para acotar_seccion/acotar_solidos_seccion "
+            "(capas con AcDbLine o AcDb3dPolyline, ordenadas por recuento). Si hay "
+            "exactamente una seccion y un bloque, devuelve handle_seccion/handle_bloque; "
+            "si hay varios, devuelve las listas para elegir a mano. Las capas son solo "
+            "candidatas."
         ),
     )
     async def detectar_seccion(
