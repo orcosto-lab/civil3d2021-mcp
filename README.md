@@ -108,8 +108,11 @@ shared between the two.
 
 ### License
 
-No license defined yet — personal use. Get in touch before reusing this in
-a commercial context.
+Copyright (C) 2026 orcosto-lab
+
+Free software under the **GNU GPL-3.0** (see [LICENSE](LICENSE)). If you distribute a
+modified version, or a program that includes this code, you must also publish its
+source code under the same license.
 
 ---
 
@@ -216,5 +219,8 @@ código entre ambos.
 
 ### Licencia
 
-Sin licencia definida todavía — uso personal. Contactar antes de reutilizar
-en un contexto comercial.
+Copyright (C) 2026 orcosto-lab
+
+Software libre bajo la licencia **GNU GPL-3.0** (ver [LICENSE](LICENSE)). Si distribuyes
+una versión modificada, o un programa que incluya este código, debes publicar también
+su código fuente con la misma licencia.
